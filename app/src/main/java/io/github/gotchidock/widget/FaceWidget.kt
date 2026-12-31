@@ -32,7 +32,6 @@ import androidx.glance.background
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Column
 import androidx.glance.layout.ContentScale
-import androidx.glance.layout.Row
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.padding
@@ -185,12 +184,13 @@ fun WidgetContent(state: WidgetState, screen: FaceImage?, hidden: Boolean) {
         live -> context.getString(R.string.connected)
         else -> context.getString(R.string.not_connected)
     }
+    val captures = context.resources.getQuantityString(R.plurals.widget_captures, state.captures, state.captures)
     Column(
         GlanceModifier.fillMaxSize().appWidgetBackground().cornerRadius(24.dp)
             .background(if (live) colors.primaryContainer else colors.surfaceVariant)
             .clickable(actionStartActivity<MainActivity>())
             .padding(horizontal = 12.dp, vertical = 8.dp)
-            .semantics { contentDescription = "$label. $time" },
+            .semantics { contentDescription = if (hidden || state.at == 0L) label else "$label. $captures. $time" },
         verticalAlignment = Alignment.CenterVertically,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -208,18 +208,14 @@ fun WidgetContent(state: WidgetState, screen: FaceImage?, hidden: Boolean) {
         )
         if (size.height >= FaceWidget.LARGE.height) {
             Text(state.name, style = TextStyle(color = ink, fontSize = 18.sp, fontWeight = FontWeight.Medium), maxLines = 1)
-            Row {
-                Text(
-                    context.resources.getQuantityString(R.plurals.widget_captures, state.captures, state.captures) +
-                        if (state.gps) " · " + context.getString(R.string.widget_gps) else "",
-                    style = TextStyle(color = ink, fontSize = 14.sp),
-                )
-            }
+        }
+        // The count comes first: it is all that the smallest size shows under the face.
+        if (state.at > 0) {
+            val gps = if (state.gps && size.height >= FaceWidget.LARGE.height) " · " + context.getString(R.string.widget_gps) else ""
+            Text(captures + gps, style = TextStyle(color = ink, fontSize = 14.sp, fontWeight = FontWeight.Medium), maxLines = 1)
         }
         if (size.height >= FaceWidget.WIDE.height) {
             Text(if (live) time else "$label · $time".trimEnd(' ', '·'), style = TextStyle(color = ink, fontSize = 12.sp), maxLines = 1)
-        } else {
-            Text(if (state.at > 0) clock(state.at) else "", style = TextStyle(color = ink, fontSize = 10.sp), maxLines = 1)
         }
     }
 }

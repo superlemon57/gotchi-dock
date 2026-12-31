@@ -14,11 +14,14 @@ import java.time.Instant
 import java.time.temporal.ChronoUnit
 
 /** Reads the position with the platform API. Runs only between [start] and [stop]. */
-class Gps(private val context: Context, private val found: (Fix) -> Unit) : LocationListener {
+class Gps(private val context: Context, private val found: (Fix) -> Unit) {
     private val manager = context.getSystemService(LocationManager::class.java)
     private var seconds = 0
     private var still = Stillness()
+    private var choice = Choice()
     private var slowed = false
+    /** Android keeps one request per listener, so each source has its own. */
+    private val listeners = mutableListOf<LocationListener>()
     var active = false
         private set
 
@@ -26,13 +29,11 @@ class Gps(private val context: Context, private val found: (Fix) -> Unit) : Loca
     val allowed get() = precise || context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
     val turnedOn get() = manager.isLocationEnabled
 
-    private fun provider(): String? {
-        val wanted = if (precise) {
-            listOf(LocationManager.GPS_PROVIDER, LocationManager.FUSED_PROVIDER)
-        } else {
-            listOf(LocationManager.FUSED_PROVIDER, LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER)
-        }
-        return wanted.firstOrNull { manager.hasProvider(it) }
+    /** Satellites, plus the system's own estimate: indoors, satellites alone may never answer. */
+    private fun providers(): List<String> {
+        val system = listOf(LocationManager.FUSED_PROVIDER, LocationManager.NETWORK_PROVIDER).firstOrNull(manager::hasProvider)
+        val gps = LocationManager.GPS_PROVIDER.takeIf { (precise || system == null) && manager.hasProvider(it) }
+        return listOfNotNull(gps, system)
     }
 
     fun start(everySeconds: Int) {
@@ -41,33 +42,48 @@ class Gps(private val context: Context, private val found: (Fix) -> Unit) : Loca
         if (!allowed) return
         seconds = everySeconds
         still = Stillness()
+        choice = Choice()
         slowed = false
         active = request(everySeconds)
     }
 
     @SuppressLint("MissingPermission") // checked in start(); a late revocation is caught
     private fun request(every: Int): Boolean {
-        val provider = provider() ?: return false
         val request = LocationRequest.Builder(every * 1000L)
             .setQuality(LocationRequest.QUALITY_HIGH_ACCURACY)
             .setMinUpdateIntervalMillis(every * 500L)
             .build()
-        return try {
-            manager.requestLocationUpdates(provider, request, context.mainExecutor, this)
-            true
-        } catch (_: SecurityException) {
-            false
+        for (provider in providers()) {
+            val listener = object : LocationListener {
+                override fun onLocationChanged(location: Location) = received(location, provider == LocationManager.GPS_PROVIDER)
+                override fun onProviderDisabled(provider: String) = Unit
+                override fun onProviderEnabled(provider: String) = Unit
+            }
+            try {
+                manager.requestLocationUpdates(provider, request, context.mainExecutor, listener)
+                listeners += listener
+            } catch (_: SecurityException) {
+                // Withdrawn since the check.
+            }
         }
+        return listeners.isNotEmpty()
+    }
+
+    private fun release() {
+        listeners.forEach(manager::removeUpdates)
+        listeners.clear()
     }
 
     fun stop() {
-        if (active) manager.removeUpdates(this)
+        release()
         active = false
     }
 
-    override fun onLocationChanged(location: Location) {
+    private fun received(location: Location, satellites: Boolean) {
+        if (!active) return
         val age = (SystemClock.elapsedRealtimeNanos() - location.elapsedRealtimeNanos) / 1_000_000
         if (age > MAX_AGE_MS || (location.latitude == 0.0 && location.longitude == 0.0)) return
+        if (!choice.take(satellites, SystemClock.elapsedRealtime())) return
         found(
             Fix(
                 latitude = location.latitude,
@@ -82,18 +98,25 @@ class Gps(private val context: Context, private val found: (Fix) -> Unit) : Loca
         val slow = still.update(location.latitude, location.longitude, location.accuracy, SystemClock.elapsedRealtime())
         if (slow != slowed && active) {
             slowed = slow
-            manager.removeUpdates(this)
+            release()
             active = request(if (slow) maxOf(seconds, STILL_SECONDS) else seconds)
         }
     }
-
-    override fun onProviderDisabled(provider: String) = Unit
-    override fun onProviderEnabled(provider: String) = Unit
 
     companion object {
         /** The Pi refuses positions older than 30 s, so the slow pace stays below that. */
         const val STILL_SECONDS = 20
         const val MAX_AGE_MS = 25_000L
+    }
+}
+
+/** Prefers satellites, and falls back to the system's estimate once they have been silent for a while. */
+class Choice(private val silentMs: Long = 45_000) {
+    private var satellitesAt: Long? = null
+
+    fun take(satellites: Boolean, now: Long): Boolean {
+        if (satellites) satellitesAt = now
+        return satellites || satellitesAt.let { it == null || now - it > silentMs }
     }
 }
 

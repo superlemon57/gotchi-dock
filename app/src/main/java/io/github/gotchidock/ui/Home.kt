@@ -243,13 +243,17 @@ private fun Connected(live: Live, saved: Saved, pi: PiLive, actions: Actions) {
 
 @Composable
 private fun GpsLine(live: Live, saved: Saved, pi: PiLive, actions: Actions) {
-    val allowed = actions.facts(pi.transport).gpsAllowed
+    val facts = actions.facts(pi.transport)
     val fix = live.fix
     when {
         !saved.settings.gps -> Line(R.drawable.ic_place, stringResource(R.string.gps_off))
-        !allowed -> Row(verticalAlignment = Alignment.CenterVertically) {
+        !facts.gpsAllowed -> Row(verticalAlignment = Alignment.CenterVertically) {
             Line(R.drawable.ic_place, stringResource(R.string.gps_denied), Modifier.weight(1f))
             FilledTonalButton(actions.allowLocation) { Text(stringResource(R.string.allow)) }
+        }
+        !facts.gpsOn -> Row(verticalAlignment = Alignment.CenterVertically) {
+            Line(R.drawable.ic_place, stringResource(R.string.gps_disabled), Modifier.weight(1f))
+            FilledTonalButton(actions.openLocation) { Text(stringResource(R.string.turn_on)) }
         }
         fix == null -> Line(R.drawable.ic_place, stringResource(R.string.gps_searching))
         pi.status?.gps == "ok" -> Line(

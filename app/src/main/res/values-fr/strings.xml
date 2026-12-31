@@ -74,7 +74,9 @@
     <string name="temperature">Température</string>
     <string name="gps_off">Position désactivée dans les réglages</string>
     <string name="gps_denied">L’appli n’a pas accès à la position</string>
-    <string name="gps_searching">Recherche de la position</string>
+    <string name="gps_disabled">La localisation est désactivée sur ce téléphone</string>
+    <string name="turn_on">Activer</string>
+    <string name="gps_searching">Recherche de la position. À l’intérieur, approchez-vous d’une fenêtre.</string>
     <string name="gps_sending">Position trouvée, pas encore utilisée par le Pi</string>
     <string name="gps_sent">Le Pi a la position</string>
     <string name="gps_sent_accuracy">Le Pi a la position, à %1$d m près</string>

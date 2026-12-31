@@ -254,4 +254,14 @@ class LogicTest {
             Settings(true, false, 10, false, true, true, true, true, true), "plain-x",
         )
     }
+
+    @Test fun `satellites win, the system's estimate fills the silence`() {
+        val c = Choice(silentMs = 45_000)
+        assertTrue("nothing else yet", c.take(false, 1_000))
+        assertTrue(c.take(true, 10_000))
+        assertFalse(c.take(false, 30_000))
+        assertTrue(c.take(true, 40_000))
+        assertFalse(c.take(false, 80_000))
+        assertTrue("satellites lost", c.take(false, 90_000))
+    }
 }

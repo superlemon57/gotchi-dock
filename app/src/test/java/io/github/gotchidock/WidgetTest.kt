@@ -51,6 +51,8 @@ class WidgetTest {
     private val live = WidgetState("testgotchi", "(◕‿‿◕)", 1_767_321_120_000, true, 27, true)
 
     @Test fun small() = shot("small", 130, 56, live)
+    @Test @Config(qualifiers = "+fr") fun smallPhone() = shot("small-fr", 184, 87, live.copy(face = "(⊙_⊙  )", captures = 26))
+    @Test fun smallOff() = shot("small-off", 184, 87, live.copy(connected = false, gps = false))
     @Test fun wide() = shot("wide", 220, 110, live)
     @Test fun large() = shot("large", 300, 220, live)
     @Test fun stopped() = shot("stopped", 300, 220, live.copy(connected = false, gps = false))

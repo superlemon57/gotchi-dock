@@ -75,7 +75,9 @@
     <string name="temperature">Temperature</string>
     <string name="gps_off">Position is off in the settings</string>
     <string name="gps_denied">The app has no access to the position</string>
-    <string name="gps_searching">Looking for a position</string>
+    <string name="gps_disabled">Location is off on this phone</string>
+    <string name="turn_on">Turn on</string>
+    <string name="gps_searching">Looking for a position. Indoors, move near a window.</string>
     <string name="gps_sending">Position found, the Pi has not used it yet</string>
     <string name="gps_sent">The Pi has the position</string>
     <string name="gps_sent_accuracy">The Pi has the position, within %1$d m</string>
