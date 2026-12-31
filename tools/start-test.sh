@@ -3,14 +3,24 @@
 #   bash tools/start-test.sh app.apk
 set -euo pipefail
 apk=$1 app=io.github.gotchidock
-adb uninstall $app >/dev/null 2>&1 || true
-# A new Android may restart its services once after it says it has booted.
-for try in 1 2 3 4 5 6 7 8; do
-    if adb install --no-incremental "$apk"; then break; fi
-    [ $try -lt 8 ] || { echo "FAILED: cannot install"; exit 1; }
-    sleep 10
+# A new Android may restart its services after it says it has booted, and forget what was just
+# installed. Wait until the same system process has answered for 30 seconds.
+last="" same=0
+for _ in $(seq 60); do
+    now=$(timeout 5 adb shell pidof system_server 2>/dev/null | tr -d '\r' || true)
+    if [ -n "$now" ] && [ "$now" = "$last" ] && timeout 10 adb shell pm path android >/dev/null 2>&1; then
+        same=$((same + 1))
+    else
+        [ -z "$last" ] || echo "system process: $last -> $now"
+        same=0
+    fi
+    last=$now
+    [ $same -lt 10 ] || break
+    sleep 3
 done
-sleep 5
+[ $same -ge 10 ] || { echo "FAILED: Android keeps restarting"; adb logcat -d -b crash | tail -60; exit 1; }
+adb uninstall $app >/dev/null 2>&1 || true
+adb install --no-incremental "$apk"
 adb logcat -c
 check() {
     if adb logcat -d -b crash | grep -F "$app" >/dev/null || ! adb shell pidof $app >/dev/null; then

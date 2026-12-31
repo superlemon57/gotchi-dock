@@ -96,7 +96,7 @@ jobs:
           sed -i '/^disk.dataPartition.size/d' "$ANDROID_AVD_HOME/test.avd/config.ini"
           echo "disk.dataPartition.size=6G" >> "$ANDROID_AVD_HOME/test.avd/config.ini"
           emulator -accel-check
-          nohup emulator -avd test -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > emulator.log 2>&1 &
+          nohup emulator -avd test -no-window -no-audio -no-boot-anim -no-snapshot -memory 4096 -cores 4 -gpu swiftshader_indirect > emulator.log 2>&1 &
           pid=$!
           for _ in $(seq 90); do
             if ! kill -0 $pid 2>/dev/null; then break; fi
