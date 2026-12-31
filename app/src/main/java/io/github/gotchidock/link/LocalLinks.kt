@@ -1,5 +1,6 @@
 package io.github.gotchidock.link
 
+import android.annotation.SuppressLint
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import java.net.Inet4Address
@@ -14,13 +15,14 @@ data class LocalLink(val name: String, val address: Inet4Address, val transport:
 enum class Role { SHARED_OR_UNKNOWN, WIFI, ETHERNET, VPN, OTHER }
 
 object LocalLinks {
+    @SuppressLint("InlinedApi") // Older versions answer false for a capability they do not know.
     fun current(cm: ConnectivityManager): List<LocalLink> {
         val roles = mutableMapOf<String, Role>()
         @Suppress("DEPRECATION") // The callback API does not list networks that already exist in one call.
         for (network in cm.allNetworks) {
             val name = cm.getLinkProperties(network)?.interfaceName ?: continue
             val caps = cm.getNetworkCapabilities(network) ?: continue
-            roles[name] = role(caps.hasCapability(LOCAL_NETWORK), caps::hasTransport)
+            roles[name] = role(caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_LOCAL_NETWORK), caps::hasTransport)
         }
         val interfaces = try {
             NetworkInterface.getNetworkInterfaces()?.toList().orEmpty()
@@ -32,9 +34,6 @@ object LocalLinks {
             face.inetAddresses.toList().filterIsInstance<Inet4Address>().map { LocalLink(face.name, it, transport) }
         }
     }
-
-    /** NET_CAPABILITY_LOCAL_NETWORK, public since API 35. */
-    private const val LOCAL_NETWORK = 36
 
     /**
      * Older versions of Android do not list a tethered interface. Newer ones list it as a network with
