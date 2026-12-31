@@ -28,7 +28,11 @@ Android 12 or later.
 
 [Obtainium](https://obtainium.imranr.dev) installs the app from this repository and tells you about updates. If the button does nothing, add `https://github.com/superlemon57/gotchi-dock` in Obtainium by hand. You can also download the APK from [Releases](https://github.com/superlemon57/gotchi-dock/releases).
 
-SHA-256 of the signing certificate: *published with the first release*. Check it with:
+SHA-256 of the signing certificate:
+
+    dd2de0dcfac5f39899860642b915d2b272845855ac71bbfe1b318becb8d57cb8
+
+Check it with:
 
     apksigner verify --print-certs gotchi-dock-v0.1.0.apk
 

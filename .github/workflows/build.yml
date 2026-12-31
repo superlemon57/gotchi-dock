@@ -61,7 +61,7 @@ jobs:
     needs: [pi, app]
     runs-on: ubuntu-24.04
     timeout-minutes: 40
-    # Create this environment with a required reviewer and put the two signing secrets in it.
+    # Holds the two signing secrets. Only v* tags can use it.
     environment: release
     permissions:
       contents: write
