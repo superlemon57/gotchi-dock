@@ -189,16 +189,21 @@
     <string name="settings_position">Position</string>
     <string name="settings_privacy">Privacy</string>
     <string name="set_link">Link with the Pi</string>
-    <string name="set_link_detail">Runs until you stop it here or from the notification</string>
     <string name="set_network">Wi-Fi, hotspot and VPN</string>
     <string name="set_network_detail">Other machines on those networks can see that the port is open</string>
     <string name="set_awake">Screen on while the Pi starts</string>
-    <string name="set_awake_detail">For 10 minutes at most</string>
     <string name="set_gps">Send the position</string>
     <string name="set_gps_detail">Only to connected Pis. GPS is off the rest of the time.</string>
     <string name="set_interval">Time between positions</string>
     <string name="set_nmea">NMEA server for gpsd</string>
     <string name="set_nmea_detail">Port 10110, unencrypted, connected Pis only</string>
+    <string name="settings_look">Appearance</string>
+    <string name="set_theme">Theme</string>
+    <string name="theme_system" translatable="false">Material You</string>
+    <string name="set_shade">Dark mode</string>
+    <string name="shade_auto">Auto</string>
+    <string name="shade_light">Light</string>
+    <string name="shade_dark">Dark</string>
     <string name="set_hide">Hide content</string>
     <string name="set_hide_detail">In recent apps and on the widget</string>
     <string name="set_widget_screen">Full Pi screen on the widget</string>

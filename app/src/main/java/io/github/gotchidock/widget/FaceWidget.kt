@@ -7,6 +7,9 @@ import android.graphics.Paint
 import android.graphics.Typeface
 import android.os.PowerManager
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -35,6 +38,7 @@ import androidx.glance.layout.ContentScale
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.padding
+import androidx.glance.material3.ColorProviders
 import androidx.glance.semantics.contentDescription
 import androidx.glance.semantics.semantics
 import androidx.glance.text.FontWeight
@@ -48,10 +52,14 @@ import io.github.gotchidock.dock
 import io.github.gotchidock.link.flag
 import io.github.gotchidock.link.integer
 import io.github.gotchidock.link.raw
+import io.github.gotchidock.ui.OrangeDark
+import io.github.gotchidock.ui.OrangeLight
 import io.github.gotchidock.ui.clock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -125,7 +133,7 @@ class WidgetUpdater(private val context: Context, private val dock: Dock) {
             val changed = next != null && next.copy(at = next.at / 60_000) != last?.let { it.copy(at = it.at / 60_000) }
             if (changed && power.isInteractive) {
                 next.save(context)
-                FaceWidget().updateAll(context)
+                FaceWidget.refresh(context)
                 last = next
             }
             delay(EVERY_MS)
@@ -138,7 +146,7 @@ class WidgetUpdater(private val context: Context, private val dock: Dock) {
         fun stopped(context: Context, dock: Dock) {
             CoroutineScope(Dispatchers.Default).launch {
                 (WidgetState.of(dock) ?: WidgetState.load(context)).copy(connected = false, gps = false).save(context)
-                FaceWidget().updateAll(context)
+                FaceWidget.refresh(context)
             }
         }
     }
@@ -153,22 +161,41 @@ class FaceWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val dock = context.dock
-        val running = dock.live.value.running
-        val state = WidgetState.load(context).let { if (running) it else it.copy(connected = false, gps = false) }
-        val screen = dock.store.saved.value.let { saved ->
-            val shown = dock.live.value.run { pis[saved.device?.id] ?: last[saved.device?.id] }
-            if (saved.settings.widgetScreen && !saved.settings.hideContent) shown?.face else null
+        // Glance keeps this content alive for a while and only recomposes it, so everything is read inside.
+        provideContent {
+            val changes by CHANGES.collectAsState()
+            val saved by dock.store.saved.collectAsState()
+            val (state, face) = remember(changes, saved) { current(context, dock) }
+            val screen = face.takeIf { saved.settings.widgetScreen && !saved.settings.hideContent }
+            WidgetTheme(saved.settings.orange) { WidgetContent(state, screen, saved.settings.hideContent) }
         }
-        val hidden = dock.store.saved.value.settings.hideContent
-        provideContent { GlanceTheme { WidgetContent(state, screen, hidden) } }
+    }
+
+    private fun current(context: Context, dock: Dock): Pair<WidgetState, FaceImage?> {
+        val live = dock.live.value
+        val id = dock.store.saved.value.device?.id
+        val state = WidgetState.load(context)
+        return (if (live.running) state else state.copy(connected = false, gps = false)) to (live.pis[id] ?: live.last[id])?.face
     }
 
     companion object {
+        private val CHANGES = MutableStateFlow(0)
+
+        suspend fun refresh(context: Context) {
+            CHANGES.update { it + 1 }
+            FaceWidget().updateAll(context)
+        }
+
         val SMALL = DpSize(110.dp, 40.dp)
         val WIDE = DpSize(200.dp, 100.dp)
         val LARGE = DpSize(250.dp, 170.dp)
     }
 }
+
+private val ORANGE = ColorProviders(OrangeLight, OrangeDark)
+
+@Composable
+fun WidgetTheme(orange: Boolean, content: @Composable () -> Unit) = if (orange) GlanceTheme(ORANGE, content) else GlanceTheme(content = content)
 
 @Composable
 fun WidgetContent(state: WidgetState, screen: FaceImage?, hidden: Boolean) {

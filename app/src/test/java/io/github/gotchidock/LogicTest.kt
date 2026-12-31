@@ -251,7 +251,7 @@ class LogicTest {
                 Device("0011223344556677", "a\"b", "ff", starts = listOf(1, 2)),
                 Device("plain-x", "x", address = "192.0.2.7", web = true, webUser = "u", webPassword = "aa", pwnDroid = true),
             ),
-            Settings(true, false, 10, false, true, true, true, true, true), "plain-x",
+            Settings(true, false, 10, false, true, true, true, true, true, true, Shade.DARK), "plain-x",
         )
     }
 

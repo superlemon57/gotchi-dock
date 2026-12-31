@@ -147,6 +147,15 @@ class ScreensTest {
     @Test fun logsDark() = show("logs-dark", "night") { Root(connected, Sample.saved, Pairing.Closed, Sample.actions, Tab.LOGS) }
     @Test fun devices() = show("devices") { Root(connected, Sample.twoDevices, Pairing.Closed, Sample.actions, Tab.DEVICES) }
     @Test fun settings() = show("settings") { Root(connected, Sample.saved, Pairing.Closed, Sample.actions, Tab.SETTINGS) }
+    @Test fun theme() {
+        var s = Settings()
+        show("settings-theme", "night") { GotchiTheme(orange = true) { Root(connected, Sample.saved.copy(settings = Settings(orange = true)), Pairing.Closed, Actions(facts = Sample.facts, settings = { s = it(s) }), Tab.SETTINGS) } }
+        rule.onNodeWithText("Gotchi Dock").performScrollTo().performClick()
+        rule.onNodeWithText("Dark").performScrollTo().performClick()
+        assertEquals(Settings(orange = true, shade = Shade.DARK), s)
+        shot("settings-theme-low")
+    }
+
     @Test fun settingsFrenchLarge() = show("settings-fr-font2", "fr", 2f) { Root(connected, Sample.saved, Pairing.Closed, Sample.actions, Tab.SETTINGS) }
 
     @Test fun setupWay() = show("setup-way") { Root(Live(), Saved(), Pairing.Closed, Sample.actions) }

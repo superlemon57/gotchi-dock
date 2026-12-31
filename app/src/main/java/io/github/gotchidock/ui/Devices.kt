@@ -29,10 +29,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
@@ -43,6 +45,7 @@ import io.github.gotchidock.R
 import io.github.gotchidock.Remedy
 import io.github.gotchidock.Result
 import io.github.gotchidock.Saved
+import io.github.gotchidock.Shade
 import io.github.gotchidock.Step
 import io.github.gotchidock.diagnose
 import io.github.gotchidock.link.Transport
@@ -213,9 +216,9 @@ fun SettingsScreen(saved: Saved, actions: Actions) {
         Readable(spacing = 12) {
             ScreenTitle(stringResource(R.string.settings))
             Heading(stringResource(R.string.settings_link), Modifier.padding(top = 8.dp))
-            Toggle(R.string.set_link, R.string.set_link_detail, s.enabled) { if (it) actions.start() else actions.stop() }
+            Toggle(R.string.set_link, null, s.enabled) { if (it) actions.start() else actions.stop() }
             Toggle(R.string.set_network, R.string.set_network_detail, s.network) { on -> actions.settings { it.copy(network = on) } }
-            Toggle(R.string.set_awake, R.string.set_awake_detail, s.keepAwake) { on -> actions.settings { it.copy(keepAwake = on) } }
+            Toggle(R.string.set_awake, null, s.keepAwake) { on -> actions.settings { it.copy(keepAwake = on) } }
             Heading(stringResource(R.string.settings_position), Modifier.padding(top = 8.dp))
             Toggle(R.string.set_gps, R.string.set_gps_detail, s.gps) { on -> actions.settings { it.copy(gps = on) } }
             if (s.gps) {
@@ -227,24 +230,41 @@ fun SettingsScreen(saved: Saved, actions: Actions) {
                 }
                 Toggle(R.string.set_nmea, R.string.set_nmea_detail, s.nmea) { on -> actions.settings { it.copy(nmea = on) } }
             }
+            Heading(stringResource(R.string.settings_look), Modifier.padding(top = 8.dp))
+            Choices(R.string.set_theme, listOf(false to R.string.theme_system, true to R.string.app_name), s.orange) { v -> actions.settings { it.copy(orange = v) } }
+            Choices(
+                R.string.set_shade,
+                listOf(Shade.AUTO to R.string.shade_auto, Shade.LIGHT to R.string.shade_light, Shade.DARK to R.string.shade_dark),
+                s.shade,
+            ) { v -> actions.settings { it.copy(shade = v) } }
             Heading(stringResource(R.string.settings_privacy), Modifier.padding(top = 8.dp))
             Toggle(R.string.set_hide, R.string.set_hide_detail, s.hideContent) { on -> actions.settings { it.copy(hideContent = on) } }
             Toggle(R.string.set_widget_screen, R.string.set_widget_screen_detail, s.widgetScreen) { on -> actions.settings { it.copy(widgetScreen = on) } }
             Toggle(R.string.set_map, R.string.set_map_detail, s.mapTiles) { on -> actions.settings { it.copy(mapTiles = on) } }
-            Text("Gotchi Dock 0.1.0, GPL-3.0", Modifier.padding(vertical = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val context = LocalContext.current
+            val version = remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
+            Text("Gotchi Dock $version, GPL-3.0", Modifier.padding(vertical = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
 
 @Composable
-private fun Toggle(title: Int, detail: Int, on: Boolean, change: (Boolean) -> Unit) = Row(
+private fun <T> Choices(title: Int, options: List<Pair<T, Int>>, chosen: T, change: (T) -> Unit) = Column {
+    Text(stringResource(title))
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        options.forEach { (value, label) -> FilterChip(value == chosen, { change(value) }, { Text(stringResource(label)) }) }
+    }
+}
+
+@Composable
+private fun Toggle(title: Int, detail: Int?, on: Boolean, change: (Boolean) -> Unit) = Row(
     Modifier.fillMaxWidth().toggleable(on, role = Role.Switch, onValueChange = change).padding(vertical = 4.dp),
     horizontalArrangement = Arrangement.spacedBy(16.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
     Column(Modifier.weight(1f)) {
         Text(stringResource(title), style = MaterialTheme.typography.bodyLarge)
-        Text(stringResource(detail), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (detail != null) Text(stringResource(detail), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     Box { Switch(on, null) }
 }

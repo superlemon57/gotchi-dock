@@ -49,7 +49,11 @@ data class Settings(
     val mapTiles: Boolean = false,
     val hideContent: Boolean = false,
     val widgetScreen: Boolean = false,
+    val orange: Boolean = false,
+    val shade: Shade = Shade.AUTO,
 )
+
+enum class Shade { AUTO, LIGHT, DARK }
 
 data class Saved(val devices: List<Device> = emptyList(), val settings: Settings = Settings(), val current: String? = null) {
     val device get() = devices.firstOrNull { it.id == current } ?: devices.firstOrNull()
@@ -120,7 +124,7 @@ class Store(file: File) {
                 obj(
                     "enabled" to enabled, "gps" to gps, "gpsSeconds" to gpsSeconds, "keepAwake" to keepAwake,
                     "network" to network, "nmea" to nmea, "mapTiles" to mapTiles, "hideContent" to hideContent,
-                    "widgetScreen" to widgetScreen,
+                    "widgetScreen" to widgetScreen, "orange" to orange, "shade" to shade.name,
                 )
             },
         )
@@ -152,6 +156,8 @@ class Store(file: File) {
                     mapTiles = s.flag("mapTiles"),
                     hideContent = s.flag("hideContent"),
                     widgetScreen = s.flag("widgetScreen"),
+                    orange = s.flag("orange"),
+                    shade = Shade.entries.firstOrNull { it.name == s.raw("shade") } ?: Shade.AUTO,
                 ),
             )
         }

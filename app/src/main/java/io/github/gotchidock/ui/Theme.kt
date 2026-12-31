@@ -16,10 +16,14 @@ import io.github.gotchidock.link.Transport
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun GotchiTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
+fun GotchiTheme(dark: Boolean = isSystemInDarkTheme(), orange: Boolean = false, content: @Composable () -> Unit) {
     val context = LocalContext.current
     MaterialExpressiveTheme(
-        colorScheme = if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context),
+        colorScheme = when {
+            orange -> if (dark) OrangeDark else OrangeLight
+            dark -> dynamicDarkColorScheme(context)
+            else -> dynamicLightColorScheme(context)
+        },
         motionScheme = MotionScheme.expressive(),
         content = content,
     )

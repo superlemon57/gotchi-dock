@@ -4,7 +4,7 @@ An Android app for [pwnagotchi](https://github.com/jayofelony/pwnagotchi). It sh
 
 Use pwnagotchi only on networks you own or are authorised to test.
 
-![Home screen, start tracking, captures and logs](docs/images/screens.png)
+![Home screen, start tracking, captures, logs, full screen, icon and widget](docs/images/screens.png)
 
 Status: beta. Expect bugs. [What was tested, and how](docs/TESTING.md).
 

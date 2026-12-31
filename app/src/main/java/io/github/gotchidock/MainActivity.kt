@@ -1,6 +1,7 @@
 package io.github.gotchidock
 
 import android.Manifest
+import android.app.UiModeManager
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipDescription
@@ -30,9 +31,12 @@ import io.github.gotchidock.link.Capture
 import io.github.gotchidock.ui.Actions
 import io.github.gotchidock.ui.GotchiTheme
 import io.github.gotchidock.ui.Root
+import io.github.gotchidock.widget.FaceWidget
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
@@ -72,6 +76,21 @@ class MainActivity : ComponentActivity() {
             }
         }
         lifecycleScope.launch {
+            // Android remembers this for the app, and uses it from the first frame.
+            dock.store.saved.map { it.settings.shade }.distinctUntilChanged().collect { shade ->
+                getSystemService(UiModeManager::class.java).setApplicationNightMode(
+                    when (shade) {
+                        Shade.AUTO -> UiModeManager.MODE_NIGHT_AUTO
+                        Shade.LIGHT -> UiModeManager.MODE_NIGHT_NO
+                        Shade.DARK -> UiModeManager.MODE_NIGHT_YES
+                    },
+                )
+            }
+        }
+        lifecycleScope.launch {
+            dock.store.saved.map { it.settings.orange }.distinctUntilChanged().drop(1).collect { FaceWidget.refresh(applicationContext) }
+        }
+        lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 if (dock.store.saved.value.settings.enabled) DockService.start(this@MainActivity)
             }
@@ -80,7 +99,7 @@ class MainActivity : ComponentActivity() {
             val live by dock.live.collectAsStateWithLifecycle()
             val saved by dock.store.saved.collectAsStateWithLifecycle()
             val pairing by dock.pairing.collectAsStateWithLifecycle()
-            GotchiTheme { Root(live, saved, pairing, actions) }
+            GotchiTheme(orange = saved.settings.orange) { Root(live, saved, pairing, actions) }
         }
     }
 

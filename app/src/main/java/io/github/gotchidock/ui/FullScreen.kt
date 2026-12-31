@@ -46,7 +46,7 @@ private val SHIFTS = listOf(0 to 0, 3 to 2, -3 to 2, -3 to -2, 3 to -2)
 
 /** The Pi's screen alone, in landscape, with the phone kept awake. Always dark, whatever the theme. */
 @Composable
-fun FullScreen(live: Live, saved: Saved, close: () -> Unit) = GotchiTheme(dark = true) {
+fun FullScreen(live: Live, saved: Saved, close: () -> Unit) = GotchiTheme(dark = true, orange = saved.settings.orange) {
     val pi = live.pis[saved.device?.id]
     val shown = pi ?: live.last[saved.device?.id]
     val face = shown?.face
