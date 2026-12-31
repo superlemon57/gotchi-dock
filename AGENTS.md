@@ -86,7 +86,7 @@ Repository:
 
 Maintainer only. An agent asks before pushing a tag.
 
-1. Raise `versionCode` and `versionName` in `app/build.gradle.kts`, `VERSION` in `gotchidock.py`, and the APK name in the README.
+1. Raise `versionCode` and `versionName` in `app/build.gradle.kts`, `VERSION` in `gotchidock.py` (Pis only update when it rises, so raise it for a plugin fix too), and the APK name in the README.
 2. Push `main`, then a tag `vX.Y.Z` equal to `versionName`.
 3. Actions runs the tests, opens the APK on three Android versions, signs and publishes it.
 4. Replace the generated notes with a few short lines.

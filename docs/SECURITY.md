@@ -40,6 +40,8 @@ The Python standard library provides TLS, SHA-256, HMAC, a random source and mod
 
 pwnagotchi serves a picture of its screen on `/ui`, without a password by default. During pairing that picture contains the code. Anyone who can reach port 8080 of the Pi in those two minutes can read it. They would still have to be the phone the Pi is connected to. Pair over USB or Bluetooth, or set a web password first.
 
+If the stock `gps` plugin is on, the same picture shows the coordinates, which this plugin fills in. Turn the `gps` plugin off to keep them off the screen.
+
 ## Unencrypted links
 
 The PwnDroid plugin and pwnagotchi's web interface use plain text. Both are off by default and enabled per device. The app then shows what is exposed: the position for PwnDroid; the face, the commands and the web password for the web interface. The app refuses plain HTTP to any address that is not one of those devices, and to any public address, so a wrong name cannot send the web password across the internet. PwnDroid's plugin has no authentication, so its position listener accepts only the address the user approved.

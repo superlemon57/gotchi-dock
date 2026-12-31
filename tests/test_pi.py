@@ -17,6 +17,30 @@ def hexint(s):
     return int("".join(s.split()), 16)
 
 
+class ScreenPosition(unittest.TestCase):
+    class Ui(dict):
+        set = dict.__setitem__
+
+    def test_fills_the_stock_plugin_lines(self):
+        ui = self.Ui(latitude="-", longitude="-", altitude="-")
+        self.assertFalse(g.show_position(ui, None, False))
+        shown = g.show_position(ui, {"lat": 48.0, "lon": -2.00004, "alt": 35.04}, False)
+        self.assertTrue(shown)
+        self.assertEqual(ui, {"latitude": "48.0000 ", "longitude": "-2.0000 ", "altitude": "35.0m "})
+        g.show_position(ui, {"lat": 48.0, "lon": 2.0, "alt": None}, shown)
+        self.assertEqual(ui["altitude"], "-")
+        self.assertFalse(g.show_position(ui, None, shown))
+        self.assertEqual(set(ui.values()), {"-"})
+
+    def test_leaves_the_rest_alone(self):
+        ui = self.Ui()
+        self.assertFalse(g.show_position(ui, {"lat": 48.0, "lon": 2.0, "alt": 1.0}, False))
+        self.assertEqual(ui, {})
+        other = self.Ui(latitude="1.0000 ", longitude="1.0000 ", altitude="1.0m ")
+        g.show_position(other, None, False)
+        self.assertEqual(other["latitude"], "1.0000 ")
+
+
 class Rfc5054(unittest.TestCase):
     N = hexint("""EEAF0AB9 ADB38DD6 9C33F80A FA8FC5E8 60726187 75FF3C0B 9EA2314C 9C256576
         D674DF74 96EA81D3 383B4813 D692C6E0 E0D5D8E2 50B98BE4 8E495C1D 6089DAD1 5DC7D7B4

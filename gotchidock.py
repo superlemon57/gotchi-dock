@@ -33,7 +33,7 @@ import sys
 import threading
 import time
 
-VERSION = "0.1.3"
+VERSION = "0.1.4"
 PROTOCOL = 1
 PORT = 47800
 STATE_DIR = "/etc/pwnagotchi/gotchidock"
@@ -373,6 +373,19 @@ def parse_fix(msg):
 
 
 # ---------------------------------------------------------------- logs
+
+def show_position(ui, fix, shown):
+    """Fill the coordinates that the stock gps plugin draws, if it is there. Returns True while they are ours.
+
+    That plugin waits for a receiver on the Pi, and only refreshes its lines after a capture.
+    """
+    if ui.get("latitude") is None or not (fix or shown):
+        return False
+    ui.set("latitude", "%.4f " % fix["lat"] if fix else "-")
+    ui.set("longitude", "%.4f " % fix["lon"] if fix else "-")
+    ui.set("altitude", "%.1fm " % fix["alt"] if fix and fix["alt"] is not None else "-")
+    return bool(fix)
+
 
 class FileTail:
     """Follows a file across rotation. The cursor is `inode:offset`."""
@@ -1196,6 +1209,7 @@ if plugins:
         def __init__(self):
             self.options = {}
             self.link = self.source = None
+            self.position_shown = False
 
         def on_config_changed(self, config):
             self.start(config)
@@ -1247,6 +1261,10 @@ if plugins:
                 except (KeyError, AttributeError):
                     pass
             self.source.view = seen
+            try:
+                self.position_shown = show_position(ui, self.source.current_fix(), self.position_shown)
+            except (KeyError, AttributeError):
+                pass
 
         def on_epoch(self, agent, epoch, epoch_data):
             if self.source:
