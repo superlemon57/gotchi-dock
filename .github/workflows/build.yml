@@ -88,9 +88,19 @@ jobs:
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           image="system-images;android-${{ matrix.api }};google_apis;x86_64"
           (yes || true) | sdkmanager --install emulator platform-tools "$image" > /dev/null
+          # avdmanager and the emulator look in different places by default.
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
           echo no | avdmanager create avd -n test -k "$image" -d pixel_5
+          emulator -accel-check
           nohup emulator -avd test -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > emulator.log 2>&1 &
-          timeout 400 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+          pid=$!
+          for _ in $(seq 90); do
+            if ! kill -0 $pid 2>/dev/null; then break; fi
+            if [ "$(timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; then exit 0; fi
+            sleep 2
+          done
+          echo "The emulator did not start"; tail -40 emulator.log; adb devices; exit 1
       - name: Open the app
         run: |
           tools=$(ls -d "$ANDROID_HOME"/build-tools/* | tail -1)
