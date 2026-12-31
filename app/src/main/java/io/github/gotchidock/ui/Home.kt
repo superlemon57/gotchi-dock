@@ -2,6 +2,7 @@ package io.github.gotchidock.ui
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -62,7 +63,7 @@ import io.github.gotchidock.WebProblem
 import io.github.gotchidock.link.Transport
 
 @Composable
-fun Home(live: Live, saved: Saved, actions: Actions, diagnose: () -> Unit) {
+fun Home(live: Live, saved: Saved, actions: Actions, diagnose: () -> Unit, enlarge: () -> Unit) {
     val device = saved.device
     val pi = live.pis[device?.id]
     val shown = pi ?: live.last[device?.id]
@@ -72,17 +73,17 @@ fun Home(live: Live, saved: Saved, actions: Actions, diagnose: () -> Unit) {
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            TitleRow(saved, pi != null || device?.web == true && live.running, actions)
+            TitleRow(saved, pi != null || device?.web == true && live.running, actions, enlarge.takeIf { shown?.face != null })
             val boot = live.boot
             if (boot != null && pi == null) {
                 BootPanel(boot, live, saved, actions, diagnose)
             } else if (wide) {
                 Row(horizontalArrangement = Arrangement.spacedBy(32.dp), verticalAlignment = Alignment.CenterVertically) {
-                    FacePanel(shown, pi != null, Modifier.weight(3f))
+                    FacePanel(shown, pi != null, enlarge, Modifier.weight(3f))
                     Facts(live, saved, pi, actions, diagnose, Modifier.weight(2f))
                 }
             } else {
-                FacePanel(shown, pi != null, Modifier.widthIn(max = 720.dp).fillMaxWidth().align(Alignment.CenterHorizontally))
+                FacePanel(shown, pi != null, enlarge, Modifier.widthIn(max = 720.dp).fillMaxWidth().align(Alignment.CenterHorizontally))
                 Facts(live, saved, pi, actions, diagnose, Modifier.widthIn(max = 720.dp).fillMaxWidth().align(Alignment.CenterHorizontally))
             }
         }
@@ -90,7 +91,7 @@ fun Home(live: Live, saved: Saved, actions: Actions, diagnose: () -> Unit) {
 }
 
 @Composable
-private fun TitleRow(saved: Saved, canCommand: Boolean, actions: Actions) {
+private fun TitleRow(saved: Saved, canCommand: Boolean, actions: Actions, enlarge: (() -> Unit)?) {
     var switching by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var asked by rememberSaveable { mutableStateOf<String?>(null) }
@@ -112,6 +113,7 @@ private fun TitleRow(saved: Saved, canCommand: Boolean, actions: Actions) {
                 }
             }
         }
+        if (enlarge != null) IconButton(enlarge) { Glyph(R.drawable.ic_fullscreen, stringResource(R.string.full_screen)) }
         if (canCommand) {
             Box {
                 IconButton({ menu = true }) { Glyph(R.drawable.ic_power, stringResource(R.string.power_menu)) }
@@ -145,7 +147,7 @@ private val COMMANDS = linkedMapOf(
 /** The corners open up when the Pi is there and tighten when it is gone. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun FacePanel(shown: PiLive?, connected: Boolean, modifier: Modifier) {
+private fun FacePanel(shown: PiLive?, connected: Boolean, enlarge: () -> Unit, modifier: Modifier) {
     val corner by animateDpAsState(if (connected) 56.dp else 16.dp, MaterialTheme.motionScheme.slowSpatialSpec(), label = "corner")
     val colors = MaterialTheme.colorScheme
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -160,7 +162,7 @@ private fun FacePanel(shown: PiLive?, connected: Boolean, modifier: Modifier) {
                     face,
                     shown.status?.let { "${it.face} ${it.text}" }?.trim()?.ifEmpty { null } ?: stringResource(R.string.pi_screen),
                     if (connected) colors.onPrimaryContainer else colors.onSurfaceVariant,
-                    Modifier.fillMaxWidth().padding(20.dp)
+                    Modifier.fillMaxWidth().clickable(onClickLabel = stringResource(R.string.full_screen), onClick = enlarge).padding(20.dp)
                         .aspectRatio((face.bitmap.width.toFloat() / face.bitmap.height).coerceIn(0.5f, 4f))
                         .alpha(if (connected) 1f else 0.5f),
                 )

@@ -13,7 +13,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import com.github.takahirom.roborazzi.captureRoboImage
 import io.github.gotchidock.link.BootPhase
 import io.github.gotchidock.link.BootProgress
@@ -24,6 +26,7 @@ import io.github.gotchidock.link.PiStatus
 import io.github.gotchidock.link.Transport
 import io.github.gotchidock.ui.Actions
 import io.github.gotchidock.ui.Diagnosis
+import io.github.gotchidock.ui.FullScreen
 import io.github.gotchidock.ui.GotchiTheme
 import io.github.gotchidock.ui.Page
 import io.github.gotchidock.ui.Root
@@ -85,6 +88,24 @@ class ScreensTest {
         rule.onNodeWithText("Not connected").assertIsDisplayed()
         rule.onNodeWithText("Last picture at", substring = true).assertIsDisplayed()
     }
+
+    @Test @Config(qualifiers = "w891dp-h411dp-land-420dpi") fun fullScreen() {
+        show("full") { Home() }
+        rule.onNodeWithContentDescription("Full screen").performClick()
+        rule.waitForIdle()
+        shot("full-controls")
+        rule.onNodeWithContentDescription("Exit full screen").assertIsDisplayed()
+        rule.mainClock.advanceTimeBy(5_000)
+        shot("full-screen")
+        rule.onNodeWithContentDescription("Exit full screen").assertDoesNotExist()
+        rule.onRoot().performTouchInput { click(center) }
+        rule.mainClock.advanceTimeBy(500)
+        rule.onNodeWithContentDescription("Exit full screen").performClick()
+        rule.onNodeWithText("Connected over USB").assertExists()
+    }
+
+    @Test @Config(qualifiers = "w891dp-h411dp-land-420dpi") fun fullScreenLost() =
+        show("full-lost") { FullScreen(connected.copy(pis = emptyMap(), last = connected.pis), Sample.saved) {} }
 
     @Test fun commandsAskFirst() {
         var sent = ""

@@ -31,7 +31,7 @@ enum class Tab(val label: Int, val icon: Int) {
     SETTINGS(R.string.settings, R.drawable.ic_tune),
 }
 
-enum class Over { NONE, SETUP, DIAGNOSIS }
+enum class Over { NONE, SETUP, DIAGNOSIS, FACE }
 
 @Composable
 fun Root(live: Live, saved: Saved, pairing: Pairing, actions: Actions, startTab: Tab = Tab.HOME) {
@@ -47,6 +47,7 @@ fun Root(live: Live, saved: Saved, pairing: Pairing, actions: Actions, startTab:
             over == Over.SETUP || saved.devices.isEmpty() && over == Over.NONE && tab == Tab.HOME ->
                 Setup(live, saved, pairing, actions, canLeave = saved.devices.isNotEmpty()) { over = Over.NONE; tab = Tab.HOME }
             over == Over.DIAGNOSIS -> Diagnosis(live, saved, actions, way, { way = it }) { over = Over.NONE }
+            over == Over.FACE -> FullScreen(live, saved) { over = Over.NONE }
             else -> {
                 BackHandler(tab != Tab.HOME) { tab = Tab.HOME }
                 val holder = rememberSaveableStateHolder()
@@ -64,7 +65,7 @@ fun Root(live: Live, saved: Saved, pairing: Pairing, actions: Actions, startTab:
                 ) {
                     holder.SaveableStateProvider(tab) {
                         when (tab) {
-                            Tab.HOME -> Home(live, saved, actions, diagnose)
+                            Tab.HOME -> Home(live, saved, actions, diagnose) { over = Over.FACE }
                             Tab.CAPTURES -> Captures(live, saved, actions)
                             Tab.LOGS -> Logs(live, saved, actions)
                             Tab.DEVICES -> Devices(live, saved, actions, add = { over = Over.SETUP }, diagnose = diagnose)

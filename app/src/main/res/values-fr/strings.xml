@@ -74,6 +74,9 @@
     <string name="temperature">Température</string>
     <string name="gps_off">Position désactivée dans les réglages</string>
     <string name="gps_denied">L’appli n’a pas accès à la position</string>
+    <string name="full_screen">Plein écran</string>
+    <string name="exit_full_screen">Quitter le plein écran</string>
+    <string name="show_controls">Afficher ou masquer le bouton de sortie</string>
     <string name="gps_disabled">La localisation est désactivée sur ce téléphone</string>
     <string name="turn_on">Activer</string>
     <string name="gps_searching">Recherche de la position. À l’intérieur, approchez-vous d’une fenêtre.</string>

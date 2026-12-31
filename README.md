@@ -15,6 +15,7 @@ Status: beta. Expect bugs. [What was tested, and how](docs/TESTING.md).
 - Shows each step while the Pi starts, with the time it took and the usual total. Names the service that failed.
 - Lists captures with their position. Exports and deletes them.
 - Streams the pwnagotchi, bettercap and system logs, with search, level filter and export.
+- Shows the Pi's screen full screen in landscape, and keeps the phone awake meanwhile.
 - Shows the face on the home screen in a resizable widget.
 - Finds what is wrong when the link fails, one step at a time.
 
