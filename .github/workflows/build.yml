@@ -41,13 +41,18 @@ jobs:
       - name: No Google service, WebView, native code or new permission
         run: python3 tools/check_apk.py app/build/outputs/apk/release/app-release-unsigned.apk
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        # A full storage quota must not fail the build.
+        continue-on-error: true
         with:
           name: app-unsigned
+          retention-days: 5
           path: app/build/outputs/apk/release/*.apk
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        continue-on-error: true
         if: always()
         with:
           name: screens
+          retention-days: 5
           path: app/build/screens
           if-no-files-found: ignore
 
