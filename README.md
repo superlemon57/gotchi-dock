@@ -6,7 +6,7 @@ Use pwnagotchi only on networks you own or are authorised to test.
 
 ![Home screen, start tracking, captures and logs](docs/images/screens.png)
 
-Status: 0.1.2, not yet tested on a real Pi. [What was tested, and how](docs/TESTING.md).
+Status: beta. Expect bugs. [What was tested, and how](docs/TESTING.md).
 
 ## What it does
 
@@ -26,7 +26,7 @@ Android 12 or later.
 
 [<img src="https://raw.githubusercontent.com/ImranR98/Obtainium/main/assets/graphics/badge_obtainium.png" alt="Get it on Obtainium" height="56">](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/superlemon57/gotchi-dock)
 
-[Obtainium](https://obtainium.imranr.dev) installs the app from this repository and tells you about updates. If the button does nothing, add `https://github.com/superlemon57/gotchi-dock` in Obtainium by hand. You can also download the APK from [Releases](https://github.com/superlemon57/gotchi-dock/releases).
+[Obtainium](https://obtainium.imranr.dev) installs the app from this repository and tells you about updates. Every release is a beta for now, so turn on **Include prereleases** when you add the app, or Obtainium finds nothing. If the button does nothing, add `https://github.com/superlemon57/gotchi-dock` in Obtainium by hand. You can also download the APK from [Releases](https://github.com/superlemon57/gotchi-dock/releases).
 
 SHA-256 of the signing certificate:
 
