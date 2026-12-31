@@ -1,0 +1,220 @@
+package io.github.gotchidock
+
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import com.github.takahirom.roborazzi.captureRoboImage
+import io.github.gotchidock.link.BootPhase
+import io.github.gotchidock.link.BootProgress
+import io.github.gotchidock.link.Capture
+import io.github.gotchidock.link.Fix
+import io.github.gotchidock.link.Pairing
+import io.github.gotchidock.link.PiStatus
+import io.github.gotchidock.link.Transport
+import io.github.gotchidock.ui.Actions
+import io.github.gotchidock.ui.Diagnosis
+import io.github.gotchidock.ui.GotchiTheme
+import io.github.gotchidock.ui.Page
+import io.github.gotchidock.ui.Root
+import io.github.gotchidock.ui.Setup
+import io.github.gotchidock.ui.Tab
+import java.io.File
+import java.util.Locale
+import java.util.TimeZone
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+private const val PHONE = "w411dp-h891dp-420dpi"
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = PHONE, application = android.app.Application::class)
+class ScreensTest {
+    @get:Rule
+    val rule = createComposeRule()
+
+    init {
+        TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
+        Locale.setDefault(Locale.UK)
+    }
+
+    private fun shot(name: String) = rule.onRoot().captureRoboImage("build/screens/$name.png")
+
+    private fun show(name: String, qualifiers: String = "", font: Float = 1f, content: @Composable () -> Unit) {
+        if (qualifiers.isNotEmpty()) RuntimeEnvironment.setQualifiers("+$qualifiers")
+        RuntimeEnvironment.setFontScale(font)
+        rule.setContent { GotchiTheme { Surface(Modifier.fillMaxSize(), content = content) } }
+        rule.waitForIdle()
+        shot(name)
+    }
+
+    @Composable
+    private fun Home(live: Live = connected, saved: Saved = Sample.saved) = Root(live, saved, Pairing.Closed, Sample.actions)
+
+    @Test fun home() {
+        show("home") { Home() }
+        rule.onNodeWithText("Connected over USB").assertIsDisplayed()
+        rule.onNodeWithText("The Pi has the position, within 4 m").assertIsDisplayed()
+    }
+
+    @Test fun homeDark() = show("home-dark", "night") { Home() }
+    @Test fun homeLargeFont() = show("home-font2", font = 2f) { Home() }
+    @Test fun homeFrench() = show("home-fr", "fr") { Home() }
+    @Test fun homeTablet() = show("home-tablet", "w1280dp-h800dp-land-240dpi") { Home() }
+    @Test fun homeFold() = show("home-fold", "w673dp-h841dp-420dpi") { Home() }
+
+    @Test fun homeLost() {
+        show("home-lost") { Home(connected.copy(pis = emptyMap(), last = connected.pis, links = setOf(Transport.USB))) }
+        rule.onNodeWithText("Not connected").assertIsDisplayed()
+        rule.onNodeWithText("Last picture at", substring = true).assertIsDisplayed()
+    }
+
+    @Test fun commandsAskFirst() {
+        var sent = ""
+        show("home-menu") { Root(connected, Sample.saved, Pairing.Closed, Actions(facts = Sample.facts, command = { sent = it })) }
+        rule.onNodeWithContentDescription("Restart or shut down").performClick()
+        rule.onNodeWithText("Shut down the Pi").performClick()
+        rule.onNodeWithText("Shut down the Pi?").assertIsDisplayed()
+        assertEquals("", sent)
+        rule.onNodeWithText("Shut down the Pi").performClick()
+        assertEquals("shutdown", sent)
+    }
+
+    @Test fun boot() {
+        rule.mainClock.autoAdvance = false
+        rule.setContent { GotchiTheme { Home(Sample.booting) } }
+        rule.mainClock.advanceTimeBy(600)
+        shot("boot")
+        rule.onNodeWithText("61 of 94").assertExists()
+        rule.onNodeWithText("The screen stays on, because a locked phone may refuse the Pi.").assertExists()
+    }
+
+    @Test fun bootFailed() {
+        show("boot-failed", "night") { Home(Sample.failed) }
+        rule.onNodeWithText("Failed: bettercap.service").assertExists()
+    }
+
+    @Test fun captures() {
+        show("captures") { Root(connected, Sample.saved, Pairing.Closed, Sample.actions, Tab.CAPTURES) }
+        rule.onNodeWithText("Network name").performTextInput("lab")
+        rule.onNodeWithText("TestLab").performClick()
+        rule.waitForIdle()
+        shot("capture-detail")
+        rule.onNodeWithText("02:00:00:00:00:02").assertIsDisplayed()
+        rule.onNodeWithText("Delete from the Pi").performClick()
+        rule.onNodeWithText("Delete this capture?").assertIsDisplayed()
+    }
+
+    @Test fun logs() = show("logs") { Root(connected, Sample.saved, Pairing.Closed, Sample.actions, Tab.LOGS) }
+    @Test fun logsDark() = show("logs-dark", "night") { Root(connected, Sample.saved, Pairing.Closed, Sample.actions, Tab.LOGS) }
+    @Test fun devices() = show("devices") { Root(connected, Sample.twoDevices, Pairing.Closed, Sample.actions, Tab.DEVICES) }
+    @Test fun settings() = show("settings") { Root(connected, Sample.saved, Pairing.Closed, Sample.actions, Tab.SETTINGS) }
+    @Test fun settingsFrenchLarge() = show("settings-fr-font2", "fr", 2f) { Root(connected, Sample.saved, Pairing.Closed, Sample.actions, Tab.SETTINGS) }
+
+    @Test fun setupWay() = show("setup-way") { Root(Live(), Saved(), Pairing.Closed, Sample.actions) }
+
+    @Test fun setupConnect() {
+        show("setup-connect") {
+            Setup(Live(running = true), Saved(), Pairing.Closed, Actions(facts = { Facts(it, running = true) }), false, Page.CONNECT) {}
+        }
+        rule.onNodeWithText("Next").performScrollTo().assertIsNotEnabled()
+    }
+
+    @Test fun setupPlugin() = show("setup-plugin") { Setup(Live(running = true), Saved(), Pairing.Closed, Sample.actions, false, Page.PLUGIN) {} }
+
+    @Test fun setupPair() {
+        var typed = ""
+        show("setup-pair") {
+            Setup(Live(running = true), Saved(), Pairing.NeedsCode(120), Actions(facts = Sample.facts, submitCode = { typed = it }), false, Page.PAIR) {}
+        }
+        rule.onNodeWithText("Pair").assertIsNotEnabled()
+        rule.onNodeWithText("Code").performTextInput("12a3456789")
+        rule.onNodeWithText("Pair").assertIsEnabled().performClick()
+        assertEquals("123456", typed)
+    }
+
+    @Test fun setupPlainAsks() {
+        var added = false
+        show("setup-plain") {
+            Setup(Live(running = true), Saved(), Pairing.Closed, Actions(facts = Sample.facts, addPlain = { _, _, _, _ -> added = true }), false, Page.PLAIN) {}
+        }
+        rule.onNodeWithText("Address or name of the Pi").performTextInput("192.0.2.7")
+        rule.onNodeWithText("Use the web interface").performScrollTo().performClick()
+        rule.onNodeWithText("Use an unencrypted link?").assertIsDisplayed()
+        assertEquals(false, added)
+        rule.onNodeWithText("Use it").performClick()
+        assertEquals(true, added)
+    }
+
+    @Test fun diagnosis() = show("diagnosis") {
+        Diagnosis(Live(running = true, usbPi = true), Sample.saved, Actions(facts = { Facts(it, running = true, usbPi = true, paired = true, gpsAllowed = true, gpsOn = true) }), Transport.USB, {}) {}
+    }
+
+    @Test fun diagnosisFrench() = show("diagnosis-fr", "fr-night") {
+        Diagnosis(Live(running = true), Sample.saved, Actions(facts = { Facts(it, running = true, paired = true) }), Transport.USB, {}) {}
+    }
+
+    private val connected = Sample.connected
+}
+
+object Sample {
+    private val now get() = android.os.SystemClock.elapsedRealtime()
+    private const val DAY = 1_767_268_800L
+    val facts: (Transport) -> Facts = { Facts(it, running = true, links = setOf(it), listening = true, connected = true, paired = true, gpsAllowed = true, gpsOn = true, piGps = "ok") }
+    val actions = Actions(facts = facts)
+
+    fun face(name: String) = FaceDecoder.decode(File(FakeGotchi.repo, "tools/fake-gotchi/faces/$name.png").readBytes())!!
+
+    private val device = Device("0011223344556677", "testgotchi", tokenHash = "00", starts = listOf(128, 131, 140))
+    val saved = Saved(listOf(device), Settings(enabled = true))
+    val twoDevices = saved.copy(devices = listOf(device, Device("plain-192.0.2.7", "192.0.2.7", address = "192.0.2.7", web = true, pwnDroid = true)))
+
+    val status = PiStatus(
+        "testgotchi", "(◕‿‿◕)", "Hi, I'm testgotchi.", "AUTO", "6", "12 (40)", "3 (27)", 27, 140, 47, 0.41, 750, "ok", "0.1.0",
+    )
+    val connected = Live(
+        running = true,
+        pis = mapOf(device.id to PiLive(Transport.USB, status = status, face = face("happy"), faceAt = DAY * 1000 + 52_320_000)),
+        links = setOf(Transport.USB), listening = true, usbPi = true,
+        fix = Fix(48.0, 2.0, 35.0, 4f, 0f, "2026-01-01T12:00:00Z", 0),
+        captures = listOf(
+            Capture("0000000000000001", "ExampleNet_020000000001", 48_200, DAY, 48.0, 2.0),
+            Capture("0000000000000002", "TestLab_020000000002", 9_100, DAY - 4000, 48.001, 2.002),
+            Capture("0000000000000003", "Guest5G_020000000003", 120_400, DAY - 90_000),
+        ),
+        capturesTotal = 3,
+        logs = listOf(
+            "[2026-01-01 12:00:01,120] [INFO] [MainThread] connecting to http://127.0.0.1:8081/api",
+            "[2026-01-01 12:00:03,480] [DEBUG] [MainThread] loaded plugin gotchidock",
+            "[2026-01-01 12:00:09,002] [INFO] [Thread-4] [epoch 12] duration=00:01:02 slept_for=00:00:30 blind=0 sad=0 bored=0",
+            "[2026-01-01 12:00:11,300] [WARNING] [Thread-6] !!! captured new handshake on channel 6, -61 dBm: ExampleNet !!!",
+            "[2026-01-01 12:00:15,010] [ERROR] [Thread-6] Error while fetching: timeout",
+        ).mapIndexed { i, s -> LogBuffer.parse(i.toLong(), s) } + LogLine(9, "", "12 lines lost here", Level.NOTE),
+    )
+    private val progress = BootProgress(BootPhase.SERVICES, 61, 94, "bettercap.service", emptyList())
+    private val bootLogs = listOf("systemd: Started Bluetooth service.", "systemd: Reached target Network.", "systemd: Starting bettercap api.rest service...")
+        .mapIndexed { i, s -> LogLine(i.toLong(), "12:00:0$i", s, Level.INFO) }
+    val booting = Live(
+        running = true, usbPi = true, links = setOf(Transport.USB), logs = bootLogs,
+        boot = Boot(now - 104_000, true, 131).reach(BootStage.PI, now - 30_000).reach(BootStage.LINK, now - 21_000)
+            .progress(progress, now - 9_000),
+    )
+    val failed = booting.copy(boot = booting.boot!!.progress(progress.copy(phase = BootPhase.FAILED, failed = listOf("bettercap.service")), now))
+}

@@ -1,0 +1,58 @@
+package io.github.gotchidock.ui
+
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.MotionScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalContext
+import io.github.gotchidock.Dock
+import io.github.gotchidock.Facts
+import io.github.gotchidock.Settings
+import io.github.gotchidock.link.Capture
+import io.github.gotchidock.link.Transport
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun GotchiTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
+    val context = LocalContext.current
+    MaterialExpressiveTheme(
+        colorScheme = if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context),
+        motionScheme = MotionScheme.expressive(),
+        content = content,
+    )
+}
+
+/** Everything a screen can ask for. The defaults do nothing, for tests. */
+class Actions(
+    val start: () -> Unit = {},
+    val stop: () -> Unit = {},
+    val allowNetwork: () -> Unit = {},
+    val allowLocation: () -> Unit = {},
+    val openSharing: () -> Unit = {},
+    val openLocation: () -> Unit = {},
+    val openAppSettings: () -> Unit = {},
+    val openLink: (String) -> Unit = {},
+    val copy: (String, Boolean) -> Unit = { _, _ -> },
+    val plugged: () -> Unit = {},
+    val cancelBoot: () -> Unit = {},
+    val openPairing: () -> Unit = {},
+    val closePairing: () -> Unit = {},
+    val submitCode: (String) -> Unit = {},
+    val setPairingAddress: (String?) -> Unit = {},
+    val settings: ((Settings) -> Settings) -> Unit = {},
+    val select: (String) -> Unit = {},
+    val removeDevice: (String) -> Unit = {},
+    val findWeb: suspend () -> String? = { null },
+    val addPlain: (address: String, user: String?, password: String?, pwnDroid: Boolean) -> Unit = { _, _, _, _ -> },
+    val command: (String) -> Unit = {},
+    val watchLogs: (String?) -> Unit = {},
+    val exportText: (String, String) -> Unit = { _, _ -> },
+    val loadCaptures: suspend (Boolean) -> Unit = {},
+    val exportCapture: (Capture, String) -> Unit = { _, _ -> },
+    val deleteCapture: (Capture) -> Unit = {},
+    val facts: (Transport) -> Facts = { Facts(it) },
+    val phone: () -> String = { "" },
+)
