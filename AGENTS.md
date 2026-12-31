@@ -54,7 +54,6 @@ Security:
 Scope:
 
 - No Google services, WebView, telemetry, ads, account or third-party server. Map tiles stay optional and off.
-- No attack feature, password cracking or upload of captures.
 - A new permission or native library must be justified in the change and added to `tools/check_apk.py`.
 
 Repository:
