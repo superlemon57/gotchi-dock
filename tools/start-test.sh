@@ -4,7 +4,13 @@
 set -euo pipefail
 apk=$1 app=io.github.gotchidock
 adb uninstall $app >/dev/null 2>&1 || true
-adb install "$apk"
+# A new Android may restart its services once after it says it has booted.
+for try in 1 2 3 4 5 6 7 8; do
+    if adb install --no-incremental "$apk"; then break; fi
+    [ $try -lt 8 ] || { echo "FAILED: cannot install"; exit 1; }
+    sleep 10
+done
+sleep 5
 adb logcat -c
 check() {
     if adb logcat -d -b crash | grep -F "$app" >/dev/null || ! adb shell pidof $app >/dev/null; then
