@@ -37,7 +37,24 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      - run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleRelease
+      # Maven Central refuses runners that download too much. Gradle still checks every file it reads
+      # here against gradle/verification-metadata.xml.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('gradle/verification-metadata.xml', 'gradle/wrapper/gradle-wrapper.properties') }}
+      - name: Test, lint and build
+        run: |
+          set -o pipefail
+          for wait in 30 90 0; do
+            if ./gradlew --no-daemon testDebugUnitTest lintDebug assembleRelease 2>&1 | tee build.log; then exit 0; fi
+            # Try again only when a download was refused, never when a test failed.
+            grep -q "status code 429" build.log || exit 1
+            sleep $wait
+          done
+          exit 1
       - name: No Google service, WebView, native code or new permission
         run: python3 tools/check_apk.py app/build/outputs/apk/release/app-release-unsigned.apk
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
