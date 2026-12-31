@@ -6,7 +6,7 @@ Use pwnagotchi only on networks you own or are authorised to test.
 
 ![Home screen, start tracking, captures and logs](docs/images/screens.png)
 
-Status: 0.1.1, not yet tested on a real Pi. [What was tested, and how](docs/TESTING.md).
+Status: 0.1.2, not yet tested on a real Pi. [What was tested, and how](docs/TESTING.md).
 
 ## What it does
 
@@ -34,7 +34,7 @@ SHA-256 of the signing certificate:
 
 Check it with:
 
-    apksigner verify --print-certs gotchi-dock-v0.1.1.apk
+    apksigner verify --print-certs gotchi-dock-v0.1.2.apk
 
 ## Install the plugin
 

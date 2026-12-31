@@ -3,6 +3,7 @@ package io.github.gotchidock
 import io.github.gotchidock.link.BootPhase
 import io.github.gotchidock.link.BootProgress
 import io.github.gotchidock.link.Fix
+import android.net.NetworkCapabilities
 import io.github.gotchidock.link.LocalLinks
 import io.github.gotchidock.link.LogBatch
 import io.github.gotchidock.link.NmeaServer
@@ -43,6 +44,14 @@ class LogicTest {
         }
         assertNull(LocalLinks.classify("rmnet0", Role.OTHER))
         assertNull("client on the cable", LocalLinks.classify("eth0", Role.ETHERNET))
+        // Android 15 and later may list tethered interfaces as networks of their own.
+        fun seen(name: String, local: Boolean, transport: Int) = LocalLinks.classify(name, LocalLinks.role(local) { it == transport })
+        assertEquals(Transport.USB, seen("eth0", true, NetworkCapabilities.TRANSPORT_ETHERNET))
+        assertEquals(Transport.BLUETOOTH, seen("bt-pan", true, NetworkCapabilities.TRANSPORT_BLUETOOTH))
+        assertEquals(Transport.NETWORK, seen("wlan1", true, NetworkCapabilities.TRANSPORT_WIFI))
+        assertNull(seen("eth0", false, NetworkCapabilities.TRANSPORT_ETHERNET))
+        assertNull(seen("rmnet0", false, NetworkCapabilities.TRANSPORT_CELLULAR))
+        assertNull(seen("rmnet0", true, NetworkCapabilities.TRANSPORT_CELLULAR))
     }
 
     @Test fun `diagnosis tells a power-only cable from tethering being off`() {

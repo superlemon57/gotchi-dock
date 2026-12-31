@@ -3,6 +3,18 @@
 #   bash tools/start-test.sh app.apk
 set -euo pipefail
 apk=$1 app=io.github.gotchidock
+# The display of the Android 17 emulator sometimes crashes and takes Android down with it. Only then,
+# and only if the app itself did not crash, start again from the beginning. A full pass is required.
+if [ -z "${INNER:-}" ]; then
+    for try in 1 2 3 4; do
+        if INNER=1 bash "$0" "$apk"; then exit 0; fi
+        crashes=$(timeout 20 adb logcat -d -b crash || true)
+        if grep -F "Process: $app" <<< "$crashes" >/dev/null; then exit 1; fi
+        if ! grep -F "hasReadColorBufferDma" <<< "$crashes" >/dev/null; then exit 1; fi
+        echo "the emulator's display crashed, attempt $try"
+    done
+    exit 1
+fi
 # A new Android may restart its services after it says it has booted, and forget what was just
 # installed. Wait until the same system process has answered for 30 seconds.
 last="" same=0
