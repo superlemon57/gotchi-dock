@@ -70,7 +70,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: ["31", "36", "37.2"]
+        include:
+          - {api: "31", kind: google_apis}
+          - {api: "36", kind: google_apis}
+          # The display of the google_apis image crashes in a loop on this emulator.
+          - {api: "37.2", kind: default}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -86,7 +90,7 @@ jobs:
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
-          image="system-images;android-${{ matrix.api }};google_apis;x86_64"
+          image="system-images;android-${{ matrix.api }};${{ matrix.kind }};x86_64"
           (yes || true) | sdkmanager --install emulator platform-tools "$image" > /dev/null
           # avdmanager and the emulator look in different places by default.
           export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
