@@ -27,7 +27,8 @@ print("%d %d" % ((int(m[1]) + int(m[3])) // 2, (int(m[2]) + int(m[4])) // 2) if 
 adb shell am start -W -n $app/.MainActivity
 sleep 6
 check "opens"
-adb shell pm grant $app android.permission.POST_NOTIFICATIONS
+# Does not exist before Android 13.
+adb shell pm grant $app android.permission.POST_NOTIFICATIONS 2>/dev/null || true
 tap "USB cable" # starts the service: Keystore key, TLS and listening
 sleep 6
 check "link service starts"
