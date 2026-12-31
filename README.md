@@ -6,8 +6,6 @@ Use pwnagotchi only on networks you own or are authorised to test.
 
 ![Home screen, start tracking, captures, logs, full screen, icon and widget](docs/images/screens.png)
 
-Status: beta. Expect bugs. [What was tested, and how](docs/TESTING.md).
-
 ## What it does
 
 - Links over a USB cable, Bluetooth, or a network (Wi-Fi, hotspot, VPN). It finds the Pi without an address on USB and Bluetooth.
@@ -27,7 +25,7 @@ Android 12 or later.
 
 [<img src="https://raw.githubusercontent.com/ImranR98/Obtainium/main/assets/graphics/badge_obtainium.png" alt="Get it on Obtainium" height="56">](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/superlemon57/gotchi-dock)
 
-[Obtainium](https://obtainium.imranr.dev) installs the app from this repository and tells you about updates. Every release is a beta for now, so turn on **Include prereleases** when you add the app, or Obtainium finds nothing. If the button does nothing, add `https://github.com/superlemon57/gotchi-dock` in Obtainium by hand. You can also download the APK from [Releases](https://github.com/superlemon57/gotchi-dock/releases).
+[Obtainium](https://obtainium.imranr.dev) installs the app from this repository and tells you about updates. If the button does nothing, add `https://github.com/superlemon57/gotchi-dock` in Obtainium by hand. You can also download the APK from [Releases](https://github.com/superlemon57/gotchi-dock/releases).
 
 SHA-256 of the signing certificate:
 
@@ -109,6 +107,8 @@ JDK 21 and the Android SDK are needed.
     bash tests/run.sh
 
 `tools/fake-gotchi/fake_gotchi.py` stands in for a Pi. It speaks the protocol, serves `/ui`, and can start slowly, fail a service, flood the logs, drop the link or send invalid data. See `--help`.
+
+To contribute, by hand or with a coding agent, start with [AGENTS.md](AGENTS.md). [docs/TESTING.md](docs/TESTING.md) says what was tested and how.
 
 ## Licence
 

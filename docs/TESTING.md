@@ -7,15 +7,14 @@
 | JVM and Python, on a computer | Pairing, reconnection, position written next to a capture, commands, captures, log resume and boot progress, between the app's real network code and the plugin's real code |
 | Same | Attacks: wrong code, lock, relay with another certificate, malformed and oversized messages, slow and silent connections, 50 000 mutated messages, revoked device |
 | Robolectric, on a computer | Every main screen and the widget, drawn in light, dark, French, large font, folding and tablet sizes |
-| Android emulator | Nothing |
-| Real phone | Nothing |
-| Real Pi | Nothing |
+| Android emulator, on every push | The shrunk APK installs and opens on Android 12, 16 and 17 |
+| Pixel phone and Raspberry Pi Zero W | Detection and tethering over USB, pairing, face, position, full screen, themes and widget, with version 0.1.3. Bluetooth, network links and GrapheneOS have no recorded result |
 
 ## Unproven assumptions
 
-These come from documentation or from reading source code. The checklist below settles them.
+These come from documentation or from reading source code. The checklist below settles them. Items 1 to 3 held for USB on the phone above.
 
-1. The USB tether interface is named `usb*`, `eth*`, `rndis*` or `ncm*`, and the Bluetooth one `bt-pan` or `bnep*`. A phone that uses another name shows "Ethernet tethering off". Interface names are the only way for an app to recognise a tether.
+1. The USB tether interface is named `usb*`, `eth*`, `rndis*` or `ncm*`, and the Bluetooth one `bt-pan` or `bnep*`. A phone that uses another name shows "Ethernet tethering off". Recent Android versions also list the tether as a network with the local network capability; the name still decides between USB and Bluetooth.
 2. Android's documentation says incoming local connections need `ACCESS_LOCAL_NETWORK`. It does not say whether tethers count.
 3. `UsbManager` lists a Pi in gadget mode even though Android itself drives its network interface. If it does not, the USB step stays unconfirmed until tethering is on.
 4. With an always-on VPN that blocks other traffic, replies to a tethered Pi may be dropped.
