@@ -327,6 +327,15 @@
     <string name="kind_hidden">Masqué</string>
     <string name="kind_unknown">Inconnu</string>
     <string name="capture_kind">Réseau</string>
+    <!-- Conversion d'une capture au format hashcat 22000 avec hcxpcapngtool sur le Pi. -->
+    <string name="convert">Convertir</string>
+    <string name="convert_22000">hashcat 22000</string>
+    <string name="copy">Copier</string>
+    <string name="convert_done">Prêt à cracker avec hashcat : %1$d.</string>
+    <string name="convert_done_truncated">Prêt à cracker avec hashcat : %1$d (liste tronquée).</string>
+    <string name="convert_none">Aucun handshake à convertir dans cette capture.</string>
+    <string name="convert_unavailable">hcxpcapngtool n’est pas installé sur le Pi.</string>
+    <string name="convert_failed">Échec de la conversion.</string>
     <!-- Détail d'un point d'accès. -->
     <string name="clients">Clients</string>
     <string name="no_clients">Aucun client vu</string>

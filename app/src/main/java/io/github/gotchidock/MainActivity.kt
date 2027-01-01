@@ -231,6 +231,7 @@ class MainActivity : ComponentActivity() {
         loadCaptures = { more -> dock.loadCaptures(more) },
         exportCapture = { c: Capture, name -> save(name) { dock.saveCapture(c, it) } },
         deleteCapture = { c -> lifecycleScope.launch { if (!dock.deleteCapture(c)) toast(R.string.delete_failed) } },
+        convert = { c -> dock.convertCapture(c) },
         refreshRogue = { item -> dock.refreshRogue(item) },
         startRogue = { c, encrypted, portal -> dock.startRogue(c, encrypted, portal) },
         stopRogue = { dock.stopRogue() },

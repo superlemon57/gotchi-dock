@@ -15,7 +15,9 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
@@ -30,6 +32,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -52,6 +55,7 @@ import io.github.gotchidock.Live
 import io.github.gotchidock.R
 import io.github.gotchidock.Saved
 import io.github.gotchidock.link.Capture
+import io.github.gotchidock.link.ConvertResult
 import io.github.gotchidock.link.NetworkKind
 import io.github.gotchidock.link.Station
 import io.github.gotchidock.link.WifiAp
@@ -109,7 +113,7 @@ fun Captures(live: Live, saved: Saved, actions: Actions) {
         when {
             selected != null -> {
                 BackHandler { open = null }
-                Detail(selected, saved, actions, online) { open = null }
+                Detail(selected, saved, actions, online, live.convertAvailable) { open = null }
             }
             selectedAp != null -> {
                 BackHandler { openAp = null }
@@ -455,8 +459,12 @@ fun Empty(text: String, modifier: Modifier = Modifier) = Box(modifier.fillMaxSiz
 }
 
 @Composable
-private fun Detail(capture: Capture, saved: Saved, actions: Actions, online: Boolean, close: () -> Unit) {
+private fun Detail(capture: Capture, saved: Saved, actions: Actions, online: Boolean, convert: Boolean, close: () -> Unit) {
     var asking by rememberSaveable { mutableStateOf(false) }
+    var converting by remember { mutableStateOf(false) }
+    var converted by remember { mutableStateOf<ConvertResult.Ok?>(null) }
+    var convertError by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
     val size = android.text.format.Formatter.formatShortFileSize(LocalContext.current, capture.size)
     Column(Modifier.padding(horizontal = 24.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -477,7 +485,27 @@ private fun Detail(capture: Capture, saved: Saved, actions: Actions, online: Boo
         if (lat != null && saved.settings.mapTiles) CaptureMap(listOf(capture), saved, actions, Modifier.weight(1f, fill = false)) {}
         FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Button({ actions.exportCapture(capture, capture.fileName()) }, enabled = online) { Text(stringResource(R.string.export)) }
+            if (convert) OutlinedButton(
+                {
+                    converting = true
+                    convertError = null
+                    scope.launch {
+                        when (val r = actions.convert(capture)) {
+                            is ConvertResult.Ok -> converted = r
+                            is ConvertResult.Failed -> convertError = r.code
+                        }
+                        converting = false
+                    }
+                },
+                enabled = online && !converting,
+            ) {
+                if (converting) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                else Text(stringResource(R.string.convert))
+            }
             OutlinedButton({ asking = true }, enabled = online) { Text(stringResource(R.string.delete_from_pi)) }
+        }
+        convertError?.let {
+            Text(stringResource(convertMessage(it)), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
         }
     }
     if (asking) {
@@ -489,6 +517,25 @@ private fun Detail(capture: Capture, saved: Saved, actions: Actions, online: Boo
             close()
         }
     }
+    converted?.let { ok ->
+        AlertDialog(
+            onDismissRequest = { converted = null },
+            title = { Text(stringResource(R.string.convert_22000)) },
+            text = { Text(stringResource(if (ok.truncated) R.string.convert_done_truncated else R.string.convert_done, ok.count)) },
+            confirmButton = {
+                TextButton({ actions.exportText(capture.hashName(), ok.hashes); converted = null }) { Text(stringResource(R.string.export)) }
+            },
+            dismissButton = {
+                TextButton({ actions.copy(ok.hashes, false); converted = null }) { Text(stringResource(R.string.copy)) }
+            },
+        )
+    }
+}
+
+private fun convertMessage(code: String) = when (code) {
+    "no_hash" -> R.string.convert_none
+    "unavailable" -> R.string.convert_unavailable
+    else -> R.string.convert_failed
 }
 
 @Composable
@@ -499,3 +546,6 @@ private fun Pair<Int, String>.Row() = Column(Modifier.semantics(mergeDescendants
 
 /** The name comes from a radio frame, so it is reduced before it becomes a file name. */
 fun Capture.fileName() = name.replace(Regex("[^A-Za-z0-9._-]"), "_").trimStart('.').take(60).ifEmpty { id } + extension
+
+/** The hashcat 22000 file name for the converted capture. */
+fun Capture.hashName() = fileName().removeSuffix(extension) + ".hc22000"

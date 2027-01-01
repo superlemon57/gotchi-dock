@@ -89,6 +89,12 @@ data class Plugin(val name: String, val enabled: Boolean, val running: Boolean) 
     }
 }
 
+/** The outcome of converting a capture to hashcat's 22000 format on the Pi. */
+sealed interface ConvertResult {
+    data class Ok(val hashes: String, val count: Int, val truncated: Boolean) : ConvertResult
+    data class Failed(val code: String) : ConvertResult
+}
+
 enum class RogueAttack(val code: String) { DEAUTH("deauth"), ASSOC("assoc") }
 
 data class RogueTarget(

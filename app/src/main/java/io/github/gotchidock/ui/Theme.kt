@@ -12,6 +12,7 @@ import io.github.gotchidock.Dock
 import io.github.gotchidock.Facts
 import io.github.gotchidock.Settings
 import io.github.gotchidock.link.Capture
+import io.github.gotchidock.link.ConvertResult
 import io.github.gotchidock.link.Plugin
 import io.github.gotchidock.link.RogueAttack
 import io.github.gotchidock.link.Transport
@@ -59,6 +60,7 @@ class Actions(
     val loadCaptures: suspend (Boolean) -> Unit = {},
     val exportCapture: (Capture, String) -> Unit = { _, _ -> },
     val deleteCapture: (Capture) -> Unit = {},
+    val convert: suspend (Capture) -> ConvertResult = { ConvertResult.Failed("failed") },
     val refreshRogue: suspend (String?) -> Unit = {},
     val startRogue: suspend (Capture, Boolean, Boolean) -> String? = { _, _, _ -> null },
     val stopRogue: suspend () -> String? = { null },

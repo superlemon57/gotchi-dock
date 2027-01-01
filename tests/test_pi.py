@@ -860,6 +860,41 @@ class Kinds(unittest.TestCase):
             with self.assertRaises(g.RogueError):
                 g.write_plugin_conf(folder, bad, True)
 
+    def test_convert_runs_hcxpcapngtool(self):
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder)
+        name = "Home_001122334455.pcapng"
+        with open(os.path.join(folder, name), "wb") as fp:
+            fp.write(beacon_pcapng(ssid=b"Home", rsn=rsn_ie()))
+        caps = g.Captures(folder)
+        ident = g.Captures.ident(name)
+        orig = g.hcx_tool
+        self.addCleanup(setattr, g, "hcx_tool", orig)
+        # With no tool the request is refused, so the app can hide the action.
+        g.hcx_tool = lambda: None
+        with self.assertRaises(g.RogueError) as cm:
+            caps.convert(ident)
+        self.assertEqual(cm.exception.code, "unavailable")
+        # A stand-in tool writes 22000 lines to the -o file; the real one is not in the test image.
+        tool = os.path.join(folder, "faketool.sh")
+        with open(tool, "w") as fp:
+            fp.write('#!/bin/sh\nprintf "WPA*02*aaa*1\\nWPA*02*bbb*2\\n\\n" > "$2"\n')
+        os.chmod(tool, 0o755)
+        g.hcx_tool = lambda: tool
+        result = caps.convert(ident)
+        self.assertEqual(result["count"], 2)
+        self.assertEqual(result["truncated"], False)
+        self.assertIn("WPA*02*aaa*1", result["hashes"])
+        self.assertEqual(result["hashes"].count("\n"), 1)
+        # An empty output means no handshake was found.
+        with open(tool, "w") as fp:
+            fp.write('#!/bin/sh\n: > "$2"\n')
+        with self.assertRaises(g.RogueError) as cm:
+            caps.convert(ident)
+        self.assertEqual(cm.exception.code, "no_hash")
+        with self.assertRaises(KeyError):
+            caps.convert("deadbeefdeadbeef")
+
 
 class Units(unittest.TestCase):
     def test_fix_validation(self):

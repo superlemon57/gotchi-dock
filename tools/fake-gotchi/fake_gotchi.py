@@ -189,6 +189,20 @@ class FakeSource(g.DeviceSource):
         self.reboot.set()
         return self.list_plugins()
 
+    def can_convert(self):
+        return True
+
+    def convert_capture(self, ident):
+        name = self.captures.scan().get(ident)
+        if name is None:
+            raise KeyError(ident)
+        essid = os.path.splitext(name)[0].rsplit("_", 1)[0].encode().hex() or "00"
+        line = "WPA*02*%s*%s*%s*%s*%s*%s*00" % (
+            secrets.token_hex(16), secrets.token_hex(6), secrets.token_hex(6),
+            essid, secrets.token_hex(32), secrets.token_hex(59))
+        print("CONVERT", name, flush=True)
+        return {"hashes": line, "count": 1, "truncated": False}
+
     def set_fix(self, fix):
         super().set_fix(fix)
         print("POSITION lat=%s lon=%s acc=%s" % (fix["lat"], fix["lon"], fix["acc"]), flush=True)

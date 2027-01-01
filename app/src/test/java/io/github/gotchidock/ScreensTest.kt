@@ -27,6 +27,7 @@ import io.github.gotchidock.link.PiStatus
 import io.github.gotchidock.link.Plugin
 import io.github.gotchidock.link.RogueState
 import io.github.gotchidock.link.Station
+import io.github.gotchidock.link.ConvertResult
 import io.github.gotchidock.link.Transport
 import io.github.gotchidock.link.WifiAp
 import io.github.gotchidock.link.WifiScan
@@ -146,6 +147,20 @@ class ScreensTest {
         rule.onNodeWithText("02:00:00:00:00:01").assertIsDisplayed()
         rule.onNodeWithText("Delete from the Pi").performClick()
         rule.onNodeWithText("Delete this capture?").assertIsDisplayed()
+    }
+
+    @Test fun convert() {
+        val hashes = "WPA*02*aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa*001122334455*0665eaa8c2a2*4578616d706c654e6574*...\nWPA*02*bbbb*001122334455*10ddb1a0c5b9*4578616d706c654e6574*..."
+        val actions = Actions(facts = Sample.facts, convert = { ConvertResult.Ok(hashes, 2, false) })
+        show("convert") { Root(connected, Sample.saved, Pairing.Closed, actions, Tab.CAPTURES) }
+        rule.onNodeWithText("ExampleNet").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Convert").performClick()
+        rule.waitForIdle()
+        shot("convert")
+        rule.onNodeWithText("hashcat 22000").assertIsDisplayed()
+        rule.onNodeWithText("Copy").assertIsDisplayed()
+        rule.onNodeWithText("Ready to crack with hashcat: 2.").assertIsDisplayed()
     }
 
     @Test fun aps() {
@@ -309,6 +324,7 @@ object Sample {
             Capture("0000000000000003", "Guest5G_020000000003", 120_400, DAY - 90_000, kind = NetworkKind.HOTSPOT),
         ),
         capturesTotal = 3,
+        convertAvailable = true,
         wifi = WifiScan(
             available = true, running = true, channels = emptyList(),
             aps = listOf(

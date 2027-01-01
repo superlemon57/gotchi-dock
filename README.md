@@ -11,7 +11,7 @@ An Android app for [pwnagotchi](https://github.com/jayofelony/pwnagotchi). It sh
 - Links over USB, Bluetooth, or a network (Wi-Fi, hotspot, VPN), finding the Pi without an address on USB and Bluetooth.
 - Sends the position while a paired Pi is connected; GPS is off the rest of the time.
 - Shows each step while the Pi starts, with timings and the service that failed.
-- Lists captures with their position and network type, and exports or deletes them.
+- Lists captures with their position and network type, exports or deletes them, and converts them to hashcat's 22000 format when the Pi has hcxtools.
 - Scans access points and their clients, with a channel lock.
 - Streams the pwnagotchi, bettercap and system logs, with search and level filter.
 - Shows the face full screen in landscape and in a home-screen widget.
@@ -35,17 +35,13 @@ SHA-256 of the signing certificate, checked with `apksigner verify --print-certs
 
 ## Install the plugin
 
-On the Pi, add this to `main.custom_plugin_repos` in `/etc/pwnagotchi/config.toml`:
+On the Pi, run the installer. It copies the plugin, turns it on, and offers the optional extras (hcxtools for the capture converter, and the boot-progress service):
 
-    https://github.com/superlemon57/gotchi-dock/archive/main.zip
+    curl -fsSL https://raw.githubusercontent.com/superlemon57/gotchi-dock/main/install.sh | sudo bash
 
-Then:
+It only writes under `/etc/pwnagotchi` and `/usr/local`, and nothing leaves the Pi. To read it first, download [`install.sh`](install.sh) and `gotchidock.py` and run `sudo bash install.sh`.
 
-    sudo pwnagotchi plugins update
-    sudo pwnagotchi plugins install gotchidock
-    sudo systemctl restart pwnagotchi
-
-The plugin is one file, `gotchidock.py`, and uses only the Python standard library. Boot progress before pwnagotchi runs needs a small service: pair first, then run `sudo python3 /etc/pwnagotchi/custom-plugins/gotchidock.py install-boot` (`remove-boot` undoes it).
+The plugin is one file, `gotchidock.py`, and uses only the Python standard library. Boot progress before pwnagotchi runs needs a small service: pair first, then run `sudo python3 <plugins>/gotchidock.py install-boot` (`remove-boot` undoes it); the installer offers to do this. Restart pwnagotchi to load the plugin.
 
 | Option (`main.plugins.gotchidock.`) | Default | Meaning |
 |---|---|---|

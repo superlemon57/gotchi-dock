@@ -31,10 +31,11 @@ import stat
 import struct
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 
-VERSION = "0.4.0"
+VERSION = "0.4.1"
 PROTOCOL = 1
 PORT = 47800
 STATE_DIR = "/etc/pwnagotchi/gotchidock"
@@ -268,12 +269,19 @@ class State:
 
 # ---------------------------------------------------------------- captures
 
+def hcx_tool():
+    """hcxpcapngtool, if installed, converts a capture to hashcat's 22000 format."""
+    return shutil.which("hcxpcapngtool")
+
+
 class Captures:
     """Capture files, addressed by an identifier derived from their name."""
 
     EXT = (".pcapng", ".pcap")
     CHUNK = 48 * 1024
     KIND_READ = 256 * 1024
+    HCX_TIMEOUT = 30
+    HCX_MAX = 256 * 1024
 
     def __init__(self, folder):
         self.folder = folder
@@ -374,6 +382,35 @@ class Captures:
         except FileNotFoundError:
             pass
         self.stamp = None
+
+    def convert(self, ident):
+        """Run hcxpcapngtool over one capture and return its hashcat 22000 lines."""
+        name = self.scan().get(ident)
+        if name is None:
+            raise KeyError(ident)
+        tool = hcx_tool()
+        if tool is None:
+            raise RogueError("unavailable")
+        fd, out = tempfile.mkstemp(suffix=".22000")
+        os.close(fd)
+        try:
+            # A fixed command over one known file: no shell, no network, bounded time.
+            subprocess.run([tool, "-o", out, os.path.join(self.folder, name)],
+                           timeout=self.HCX_TIMEOUT, stdin=subprocess.DEVNULL,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+            with open(out, "rb") as fp:
+                data = fp.read(self.HCX_MAX + 1)
+        except subprocess.TimeoutExpired:
+            raise RogueError("failed")
+        finally:
+            try:
+                os.unlink(out)
+            except OSError:
+                pass
+        lines = [ln for ln in data[:self.HCX_MAX].decode("ascii", "replace").splitlines() if ln.strip()]
+        if not lines:
+            raise RogueError("no_hash")
+        return {"hashes": "\n".join(lines), "count": len(lines), "truncated": len(data) > self.HCX_MAX}
 
 
 def write_position(capture, fix):
@@ -1794,6 +1831,12 @@ class DeviceSource(Source):
     def toggle_plugin(self, name, enabled):
         raise RogueError("unavailable")
 
+    def can_convert(self):
+        return hcx_tool() is not None
+
+    def convert_capture(self, ident):
+        return self.captures.convert(ident)
+
     def health(self):
         return {}
 
@@ -1878,11 +1921,14 @@ class DeviceSource(Source):
                 out = {}
             elif kind == "captures":
                 out = self.captures.page(int(number(msg, "offset", 0, 10 ** 7) or 0))
+                out["convert"] = self.can_convert()
             elif kind == "capture_get":
                 out = self.captures.read(msg.get("item"), int(number(msg, "offset", 0, 2 ** 40) or 0))
             elif kind == "capture_delete":
                 self.captures.delete(msg.get("item"))
                 out = {}
+            elif kind == "capture_convert":
+                out = self.convert_capture(msg.get("item"))
             elif kind == "rogue_status":
                 if self.rogue is None:
                     raise RogueError("unavailable")

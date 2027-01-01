@@ -14,6 +14,7 @@ import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import io.github.gotchidock.link.BootProgress
 import io.github.gotchidock.link.Capture
+import io.github.gotchidock.link.ConvertResult
 import io.github.gotchidock.link.DeviceBook
 import io.github.gotchidock.link.DockListener
 import io.github.gotchidock.link.DockServer
@@ -92,6 +93,7 @@ data class Live(
     val localNetworkAllowed: Boolean = true,
     val captures: List<Capture>? = null,
     val capturesTotal: Int = 0,
+    val convertAvailable: Boolean = false,
     val logs: List<LogLine> = emptyList(),
     val newCapture: Int = 0,
     val lastCapture: Capture? = null,
@@ -486,6 +488,7 @@ class Dock(private val context: Context, val store: Store) {
             it.copy(
                 captures = (kept + items).distinctBy(Capture::id).take(MAX_CAPTURES),
                 capturesTotal = answer.integer("total", 0L..10_000_000L)?.toInt() ?: items.size,
+                convertAvailable = answer.flag("convert"),
             )
         }
     }
@@ -509,6 +512,16 @@ class Dock(private val context: Context, val store: Store) {
         if (request("capture_delete", "item" to capture.id) == null) return false
         _live.update { it.copy(captures = it.captures?.filter { c -> c.id != capture.id }, capturesTotal = maxOf(0, it.capturesTotal - 1)) }
         return true
+    }
+
+    suspend fun convertCapture(capture: Capture): ConvertResult {
+        val answer = requestAnswer("capture_convert", "item" to capture.id)
+        failed(answer)?.let { return ConvertResult.Failed(it) }
+        // raw keeps the line breaks that text() would flatten; then keep only printable ASCII.
+        val hashes = answer!!.raw("hashes").orEmpty().take(256 * 1024)
+            .filter { it == '\n' || it in ' '..'~' }.trim()
+        if (hashes.isEmpty()) return ConvertResult.Failed("no_hash")
+        return ConvertResult.Ok(hashes, answer.integer("count", 0L..1_000_000L)?.toInt() ?: 0, answer.flag("truncated"))
     }
 
     // ---- logs
