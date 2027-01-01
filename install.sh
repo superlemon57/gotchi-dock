@@ -14,10 +14,15 @@ CONFD="/etc/pwnagotchi/conf.d"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 
 say() { printf '\033[1m%s\033[0m\n' "$*"; }
-ask() { # ask "question" -> 0 for yes (default yes)
+ask() { # ask "question" -> 0 for yes (default yes). Reads the terminal, so it also
+        # works under "curl | sudo bash" (stdin is the script). No terminal: skip.
+        # stderr is redirected before /dev/tty so a missing terminal stays quiet.
     local reply
-    read -r -p "$1 [Y/n] " reply || reply=n
-    case "$reply" in [nN]*) return 1 ;; *) return 0 ;; esac
+    printf '%s [Y/n] ' "$1" 2>/dev/null >/dev/tty || true
+    if read -r reply 2>/dev/null </dev/tty; then
+        case "$reply" in [nN]*) return 1 ;; *) return 0 ;; esac
+    fi
+    return 1
 }
 
 [ "$(id -u)" -eq 0 ] || { echo "Run it with sudo: sudo bash install.sh" >&2; exit 1; }
@@ -41,7 +46,8 @@ grep -q "^VERSION = " "$src" || { echo "The plugin file looks wrong; aborting." 
 python3 -c "import ast,sys; ast.parse(open(sys.argv[1]).read())" "$src"
 
 # 2. Where pwnagotchi keeps custom plugins: read the config, else a sensible default.
-custom="$(grep -E '^\s*main\.custom_plugins\s*=' "$CONFIG" 2>/dev/null | head -1 | sed -E 's/.*=\s*"?([^"#]*)"?.*/\1/' | xargs || true)"
+# Match both "main.custom_plugins = ..." and, under a [main] table, "custom_plugins = ...".
+custom="$(grep -E '^\s*(main\.)?custom_plugins\s*=' "$CONFIG" 2>/dev/null | head -1 | sed -E 's/.*=\s*"?([^"#]*)"?.*/\1/' | xargs || true)"
 [ -n "$custom" ] || custom="/usr/local/share/pwnagotchi/custom-plugins"
 install -d -m 755 "$custom"
 install -m 644 "$src" "$custom/gotchidock.py"
