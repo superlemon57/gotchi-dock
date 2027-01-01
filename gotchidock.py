@@ -37,7 +37,7 @@ import threading
 import time
 import urllib.parse
 
-VERSION = "0.6.0"
+VERSION = "0.6.1"
 PROTOCOL = 1
 PORT = 47800
 STATE_DIR = "/etc/pwnagotchi/gotchidock"
