@@ -46,7 +46,6 @@ import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MediumFlexibleTopAppBar
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Surface
@@ -56,6 +55,7 @@ import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.ToggleButtonDefaults
+import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
@@ -75,7 +75,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -119,7 +118,7 @@ fun segment(index: Int, count: Int): ListItemShapes {
     return ListItemDefaults.shapes(RoundedCornerShape(top, top, bottom, bottom))
 }
 
-/** A page: a title that shrinks while scrolling, then content that receives the space taken by the bars. */
+/** A page: a fixed title on the bar, aligned with its buttons, then content that receives the space the bars take. */
 @Composable
 fun Screen(
     title: String,
@@ -128,17 +127,15 @@ fun Screen(
     floating: @Composable () -> Unit = {},
     content: @Composable (PaddingValues) -> Unit,
 ) {
-    val behavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val ground = MaterialTheme.colorScheme.surfaceContainer
     Scaffold(
-        Modifier.fillMaxSize().nestedScroll(behavior.nestedScrollConnection),
+        Modifier.fillMaxSize(),
         topBar = {
-            MediumFlexibleTopAppBar(
+            TopAppBar(
                 title = { Capped { Text(title, Modifier.semantics { heading() }, maxLines = 1, overflow = TextOverflow.Ellipsis) } },
                 navigationIcon = { if (back != null) BarButton(R.drawable.ic_back, stringResource(R.string.back), onClick = back) },
                 actions = actions,
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = ground, scrolledContainerColor = ground),
-                scrollBehavior = behavior,
             )
         },
         floatingActionButton = floating,
