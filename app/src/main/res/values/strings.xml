@@ -294,10 +294,15 @@
     <!-- Evil twin: clone the beacon and also run a DNS-spoof captive portal. -->
     <string name="rogue_portal">Captive portal</string>
     <string name="rogue_twin_active">Evil twin %1$s</string>
-    <string name="rogue_portal_up">Portal and DNS up</string>
+    <string name="rogue_portal_up">AP, DHCP and DNS up</string>
     <string name="rogue_twin_question">Start the evil twin?</string>
-    <string name="rogue_twin_detail">On top of the cloned beacon, the Pi serves a captive portal and spoofs every DNS reply to it. No password is ever recovered. Lab networks only.</string>
-    <string name="rogue_error_no_portal">This bettercap has no DNS spoofer or HTTP server for a captive portal.</string>
+    <string name="rogue_twin_detail">The Pi runs a real open access point with DHCP and DNS on the capture\'s SSID, and a captive portal that records what a client types. On networks you own or may test only.</string>
+    <string name="rogue_error_no_portal">The Pi has no hostapd or dnsmasq for a real evil twin.</string>
+    <string name="twin_clients">Associated</string>
+    <string name="twin_leases">DHCP leases</string>
+    <string name="twin_queries">DNS requests</string>
+    <string name="twin_captured">Captured credentials</string>
+    <string name="twin_none">Nothing yet</string>
     <string name="rogue_target_visible">Visible</string>
     <string name="rogue_target_absent">Not seen</string>
     <string name="rogue_handshake_yes">Handshake</string>

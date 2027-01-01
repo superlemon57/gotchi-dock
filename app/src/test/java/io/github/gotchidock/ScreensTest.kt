@@ -25,6 +25,8 @@ import io.github.gotchidock.link.NetworkKind
 import io.github.gotchidock.link.Pairing
 import io.github.gotchidock.link.PiStatus
 import io.github.gotchidock.link.Plugin
+import io.github.gotchidock.link.Cred
+import io.github.gotchidock.link.Lease
 import io.github.gotchidock.link.RogueState
 import io.github.gotchidock.link.Station
 import io.github.gotchidock.link.ConvertResult
@@ -266,12 +268,20 @@ class ScreensTest {
     @Test fun rogueTwin() {
         show("rogue-twin") {
             Root(
-                connected.copy(rogue = RogueState(true, "0000000000000002", true, portal = true, portalAvailable = true)),
+                connected.copy(rogue = RogueState(
+                    active = true, item = "0000000000000002", available = true,
+                    portal = true, portalAvailable = true, twin = true,
+                    clients = listOf(Station("a1b2c3d4e5f6a7b8", -42, "")),
+                    leases = listOf(Lease("a1b2c3d4e5f6a7b8", "10.0.0.23", "Johns-iPhone")),
+                    queries = listOf("captive.apple.com", "example.com"),
+                    captured = listOf(Cred(0, "10.0.0.23", "lemon@lab", "hunter2")),
+                )),
                 Sample.saved, Pairing.Closed, Sample.actions, Tab.ROGUE,
             )
         }
         rule.onNodeWithText("Evil twin TestLab").assertIsDisplayed()
-        rule.onNodeWithText("Portal and DNS up").assertIsDisplayed()
+        rule.onNodeWithText("AP, DHCP and DNS up").assertIsDisplayed()
+        rule.onNodeWithText("Associated").assertIsDisplayed()
     }
 
     @Test fun rogueFrench() = show("rogue-fr", "fr") {

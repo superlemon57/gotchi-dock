@@ -115,6 +115,36 @@ data class RogueTarget(
     }
 }
 
+/** A DHCP lease handed out by the evil twin. The id is an opaque hash, never a MAC. */
+data class Lease(val id: String, val ip: String, val name: String) {
+    companion object {
+        private val ID = Regex("[0-9a-f]{16}")
+
+        fun of(m: JsonObject): Lease? = Lease(
+            id = m.raw("id")?.takeIf(ID::matches) ?: return null,
+            ip = m.text("ip", 45).orEmpty(),
+            name = m.text("name", 63).orEmpty(),
+        )
+    }
+}
+
+/** A credential a client typed into the captive portal, for an authorised test. */
+data class Cred(val time: Long, val ip: String, val user: String, val password: String) {
+    companion object {
+        fun of(m: JsonObject): Cred? {
+            val user = m.text("user", 128).orEmpty()
+            val password = m.text("pass", 128).orEmpty()
+            if (user.isEmpty() && password.isEmpty()) return null
+            return Cred(
+                time = m.integer("time", 0L..100_000_000_000L) ?: 0,
+                ip = m.text("ip", 45).orEmpty(),
+                user = user,
+                password = password,
+            )
+        }
+    }
+}
+
 data class RogueState(
     val active: Boolean = false,
     val item: String? = null,
@@ -124,6 +154,11 @@ data class RogueState(
     val portalAvailable: Boolean = false,
     val channels: List<Int> = emptyList(),
     val target: RogueTarget? = null,
+    val twin: Boolean = false,
+    val clients: List<Station> = emptyList(),
+    val leases: List<Lease> = emptyList(),
+    val queries: List<String> = emptyList(),
+    val captured: List<Cred> = emptyList(),
 ) {
     companion object {
         private val ID = Regex("[0-9a-f]{16}")
@@ -139,6 +174,11 @@ data class RogueState(
                 portalAvailable = m.flag("portal_available"),
                 channels = m.ints("channels", 64, 1..253),
                 target = (m["target"] as? JsonObject)?.let(RogueTarget::of),
+                twin = active && m.flag("twin"),
+                clients = m.objects("clients", 64).mapNotNull(Station::of).distinctBy(Station::id),
+                leases = m.objects("leases", 64).mapNotNull(Lease::of).distinctBy(Lease::id),
+                queries = m.texts("queries", 64),
+                captured = m.objects("captured", 64).mapNotNull(Cred::of),
             )
         }
     }

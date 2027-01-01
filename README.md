@@ -16,7 +16,7 @@ An Android app for [pwnagotchi](https://github.com/jayofelony/pwnagotchi). It sh
 - Streams the pwnagotchi, bettercap and system logs, with search and level filter.
 - Shows the face full screen in landscape and in a home-screen widget.
 - Manages pwnagotchi's plugins and guides you when the link fails.
-- A lab-only Rogue AP page driven from the Pi's bettercap API: cloned beacons, an evil twin with a captive portal, an AP scan, and deauth/association for captures the Pi already has. No password is ever recovered, and every action asks first.
+- A lab-only Rogue AP page: cloned beacons through bettercap, a real evil twin (a hostapd access point with dnsmasq DHCP/DNS and a captive portal that records what a client types), a live view of who associated, got a lease and which names they looked up, an AP scan, and deauth/association for captures the Pi already has. For networks you own or are authorised to test; every action asks first, and nothing it catches leaves the Pi but your paired phone.
 - Optional biometric app lock, and Quick Settings tiles to connect, restart the Pi, or toggle the link.
 
 It has no account, ads, telemetry, WebView or Google services. The optional map downloads tiles from OpenStreetMap and is off by default.
@@ -35,7 +35,7 @@ SHA-256 of the signing certificate, checked with `apksigner verify --print-certs
 
 ## Install the plugin
 
-On the Pi, run the installer. It copies the plugin, turns it on, and offers the optional extras (hcxtools for the capture converter, and the boot-progress service):
+On the Pi, run the installer. It copies the plugin, turns it on, and offers the optional extras (hcxtools for the capture converter, hostapd and dnsmasq for the real evil twin, and the boot-progress service):
 
     curl -fsSL https://raw.githubusercontent.com/superlemon57/gotchi-dock/main/install.sh | sudo bash
 
@@ -50,7 +50,7 @@ The plugin is one file, `gotchidock.py`, and uses only the Python standard libra
 | `pair` | `false` | Accept another phone when one is already paired |
 | `position` | `"0,82"` | Where the pairing code appears on the Pi's screen |
 
-The Rogue AP page needs bettercap's local REST API (`api.rest`) with the credentials in `[bettercap]`, and its Wi-Fi module running; the evil-twin portal also needs `dns.spoof` and `http.server`, and the page hides that option when they are absent. The wire protocol is in [docs/PROTOCOL.md](docs/PROTOCOL.md).
+The Rogue AP page needs bettercap's local REST API (`api.rest`) with the credentials in `[bettercap]`, and its Wi-Fi module running. The real evil twin needs `hostapd` and `dnsmasq` on the Pi (the installer offers them); it adds a managed-mode AP interface on the monitor radio's phy, so it shares the one radio and locks recon to the twin's channel. The page hides that option when the tools are absent. The wire protocol is in [docs/PROTOCOL.md](docs/PROTOCOL.md).
 
 ## Connect
 

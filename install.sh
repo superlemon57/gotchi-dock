@@ -70,13 +70,22 @@ elif ask "Install hcxtools, so the app can convert captures to hashcat 22000?"; 
     apt-get update && apt-get install -y hcxtools
 fi
 
-# 5. The boot-progress service (useful once the app has paired at least once).
+# 5. The real evil twin needs hostapd and dnsmasq (lab use only).
+if command -v hostapd >/dev/null 2>&1 && command -v dnsmasq >/dev/null 2>&1; then
+    say "hostapd and dnsmasq already present; the real evil twin is available."
+elif ask "Install hostapd and dnsmasq, for the lab-only real evil twin?"; then
+    apt-get update && apt-get install -y hostapd dnsmasq
+    # The plugin starts them on demand; leave the system services off.
+    systemctl disable --now hostapd dnsmasq 2>/dev/null || true
+fi
+
+# 6. The boot-progress service (useful once the app has paired at least once).
 if ask "Install the boot-progress service now (helps after you have paired the app)?"; then
     python3 "$custom/gotchidock.py" install-boot
     say "Boot service installed. It reports progress while pwnagotchi starts."
 fi
 
-# 6. The Rogue AP page needs bettercap's local REST API; we do not touch that config.
+# 7. The Rogue AP page needs bettercap's local REST API; we do not touch that config.
 say "Done."
 echo
 echo "Next:"

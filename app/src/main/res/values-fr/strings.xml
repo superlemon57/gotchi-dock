@@ -295,10 +295,15 @@
     <!-- Evil twin : cloner la balise et lancer un portail captif avec DNS spoofé. -->
     <string name="rogue_portal">Portail captif</string>
     <string name="rogue_twin_active">Evil twin %1$s</string>
-    <string name="rogue_portal_up">Portail et DNS actifs</string>
+    <string name="rogue_portal_up">AP, DHCP et DNS actifs</string>
     <string name="rogue_twin_question">Démarrer l’evil twin ?</string>
-    <string name="rogue_twin_detail">En plus de la balise clonée, le Pi sert un portail captif et redirige toutes les réponses DNS vers lui. Aucun mot de passe n’est récupéré. Réseaux de labo seulement.</string>
-    <string name="rogue_error_no_portal">Ce bettercap n’a pas de spoof DNS ni de serveur HTTP pour un portail captif.</string>
+    <string name="rogue_twin_detail">Le Pi monte un vrai point d’accès ouvert avec DHCP et DNS sur le SSID de la capture, et un portail captif qui enregistre ce qu’un client saisit. Sur des réseaux qui t’appartiennent ou que tu as le droit de tester, seulement.</string>
+    <string name="rogue_error_no_portal">Le Pi n’a pas hostapd ni dnsmasq pour un vrai evil twin.</string>
+    <string name="twin_clients">Associés</string>
+    <string name="twin_leases">Baux DHCP</string>
+    <string name="twin_queries">Requêtes DNS</string>
+    <string name="twin_captured">Identifiants capturés</string>
+    <string name="twin_none">Rien pour l’instant</string>
     <string name="rogue_target_visible">Visible</string>
     <string name="rogue_target_absent">Non vu</string>
     <string name="rogue_handshake_yes">Handshake</string>

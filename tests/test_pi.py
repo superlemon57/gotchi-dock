@@ -809,6 +809,182 @@ class Rogue(unittest.TestCase):
         self.assertEqual(e.exception.code, "failed")
 
 
+class FakeProc:
+    def __init__(self):
+        self.alive = True
+
+    def poll(self):
+        return None if self.alive else 0
+
+    def terminate(self):
+        self.alive = False
+
+    def kill(self):
+        self.alive = False
+
+    def wait(self, timeout=None):
+        self.alive = False
+        return 0
+
+
+class FakeSystem:
+    """Stands in for the privileged host: records argv, never touches the radio."""
+
+    def __init__(self, tools=("hostapd", "dnsmasq", "iw", "iptables", "ip"),
+                 station="", leases="", dns=""):
+        self.tools = set(tools)
+        self.station, self.leases, self.dns = station, leases, dns
+        self.commands = []
+        self.procs = []
+
+    def which(self, name):
+        return ("/sbin/" + name) if name in self.tools else None
+
+    class _R:
+        stdout = b""
+
+    def run(self, argv, timeout=8):
+        self.commands.append(list(argv))
+        return self._R()
+
+    def try_run(self, argv, timeout=8):
+        self.commands.append(list(argv))
+        return True
+
+    def output(self, argv, timeout=6):
+        self.commands.append(list(argv))
+        return self.station if "station" in argv else ""
+
+    def spawn(self, argv):
+        self.commands.append(list(argv))
+        proc = FakeProc()
+        self.procs.append((list(argv), proc))
+        return proc
+
+    def tail_text(self, path, limit=256 * 1024):
+        if path.endswith("leases"):
+            return self.leases
+        if path.endswith("dns.log"):
+            return self.dns
+        return ""
+
+
+class FakePortal:
+    def __init__(self):
+        self.captured = []
+        self.started = self.stopped = 0
+
+    def start(self, *a, **k):
+        self.started += 1
+
+    def stop(self):
+        self.stopped += 1
+
+    def record(self, ip, user, password):
+        self.captured.append({"ip": ip, "user": user, "pass": password})
+
+    def snapshot(self):
+        return list(self.captured)
+
+
+class EvilTwinTest(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.dir)
+        self.folder = os.path.join(self.dir, "handshakes")
+        os.mkdir(self.folder)
+        self.captures = g.Captures(self.folder)
+        self.name = "TestLab_001122334455.pcapng"
+        self.item = g.Captures.ident(self.name)
+        with open(os.path.join(self.folder, self.name), "wb") as fp:
+            fp.write(beacon_pcapng())
+
+    def make(self, **kw):
+        self.sys = FakeSystem(**kw)
+        self.portal = FakePortal()
+        twin = g.EvilTwin("wlan0mon", system=self.sys, portal=self.portal,
+                          twin_dir=os.path.join(self.dir, "twin"))
+        self.now = [0.0]
+        rogue = g.RogueController(self.captures, FakeBettercap(), clock=lambda: self.now[0], twin=twin)
+        return twin, rogue
+
+    def flat(self):
+        return [" ".join(c) for c in self.sys.commands]
+
+    def test_real_twin_brings_up_ap_dnsmasq_portal(self):
+        twin, rogue = self.make()
+        self.assertTrue(rogue.status()["portal_available"])
+        started = rogue.start(self.item, True, portal=True)
+        self.assertEqual((started["active"], started["portal"], started.get("twin")), (True, True, True))
+        self.assertFalse(started["encrypted"])
+        flat = self.flat()
+        self.assertIn("iw dev wlan0mon interface add gd-ap0 type __ap", flat)
+        self.assertIn("ip link set gd-ap0 address 00:11:22:33:44:55", flat)
+        self.assertIn("ip addr add 10.0.0.1/24 dev gd-ap0", flat)
+        self.assertTrue(any(c[0] == "hostapd" for c in self.sys.commands))
+        self.assertTrue(any(c[0] == "dnsmasq" for c in self.sys.commands))
+        self.assertEqual(self.portal.started, 1)
+        # The config the AP is given clones the capture's SSID, BSSID and channel.
+        with open(twin.HOSTAPD_CONF) as fp:
+            conf = fp.read()
+        self.assertIn("ssid2=%s" % b"TestLab".hex(), conf)
+        self.assertIn("bssid=00:11:22:33:44:55", conf)
+        self.assertIn("channel=6", conf)
+        with open(twin.DNSMASQ_CONF) as fp:
+            dns = fp.read()
+        self.assertIn("dhcp-range=10.0.0.10,10.0.0.200", dns)
+        self.assertIn("address=/#/10.0.0.1", dns)
+
+    def test_diagnostics_report_clients_leases_queries_and_passwords(self):
+        station = "Station aa:bb:cc:dd:ee:ff (on gd-ap0)\n\tsignal:  -42 dBm\n"
+        leases = "1700000000 aa:bb:cc:dd:ee:ff 10.0.0.23 Johns-iPhone 01:aa\n"
+        dns = "Jan  1 query[A] captive.apple.com from 10.0.0.23\nJan  1 query[A] example.com from 10.0.0.23\n"
+        twin, rogue = self.make(station=station, leases=leases, dns=dns)
+        rogue.start(self.item, True, portal=True)
+        self.portal.record("10.0.0.23", "lemon@lab", "hunter2")
+        self.now[0] = 2.0  # past the status cache window
+        status = rogue.status()
+        self.assertEqual(len(status["clients"]), 1)
+        self.assertEqual(status["clients"][0]["rssi"], -42)
+        self.assertEqual(len(status["clients"][0]["id"]), 16)
+        self.assertNotIn("bb:cc", status["clients"][0]["id"])
+        self.assertEqual(status["leases"][0]["ip"], "10.0.0.23")
+        self.assertEqual(status["leases"][0]["name"], "Johns-iPhone")
+        self.assertEqual(status["queries"][0], "example.com")
+        self.assertIn("captive.apple.com", status["queries"])
+        self.assertEqual(status["captured"][0]["pass"], "hunter2")
+
+    def test_stop_tears_everything_down(self):
+        twin, rogue = self.make()
+        rogue.start(self.item, True, portal=True)
+        proc_count = len(self.sys.procs)
+        stopped = rogue.stop()
+        self.assertEqual((stopped["active"], stopped["portal"]), (False, False))
+        self.assertFalse(twin.up)
+        self.assertEqual(self.portal.stopped, 1)
+        self.assertTrue(all(not p.alive for _, p in self.sys.procs))
+        self.assertEqual(proc_count, 2)
+        flat = self.flat()
+        self.assertIn("iw dev gd-ap0 del", flat)
+        self.assertTrue(any(c[:4] == ["iptables", "-t", "nat", "-D"] for c in self.sys.commands))
+
+    def test_refused_when_tools_missing(self):
+        twin, rogue = self.make(tools=("iw", "ip"))
+        self.assertFalse(rogue.status()["portal_available"])
+        with self.assertRaises(g.RogueError) as e:
+            rogue.start(self.item, True, portal=True)
+        self.assertEqual(e.exception.code, "no_portal")
+
+    def test_portal_records_only_real_submissions(self):
+        portal = g.Portal()
+        portal.record("10.0.0.5", "", "")
+        self.assertEqual(portal.snapshot(), [])
+        portal.record("10.0.0.5", "me", "secret")
+        shot = portal.snapshot()
+        self.assertEqual((shot[0]["user"], shot[0]["pass"]), ("me", "secret"))
+        self.assertIsInstance(shot[0]["time"], int)
+
+
 class Kinds(unittest.TestCase):
     def test_capture_kind_from_beacon(self):
         name = "x_001122334455.pcapng"

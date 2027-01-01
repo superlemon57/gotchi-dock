@@ -41,14 +41,22 @@ class LogicTest {
         assertEquals(RogueState(false, null, true), state("""{"t":"r","active":false,"item":"0000000000000001","available":true}"""))
         assertEquals(RogueState(true, null, false), state("""{"t":"r","active":true,"item":"../../etc/passwd","available":"true"}"""))
         assertEquals(RogueState(true, null, false), state("""{"t":"r","active":true,"item":"000000000000000A"}"""))
-        val full = state("""{"t":"r","active":true,"item":"0000000000000001","available":true,"encrypted":true,"portal":true,"portal_available":true,"channels":[1,6,999,"x"],"target":{"visible":true,"rssi":-48,"channel":6,"clients":2,"handshake":true}}""")
+        val full = state("""{"t":"r","active":true,"item":"0000000000000001","available":true,"encrypted":true,"portal":true,"portal_available":true,"channels":[1,6,999,"x"],"target":{"visible":true,"rssi":-48,"channel":6,"clients":2,"handshake":true},"twin":true,"clients":[{"id":"00112233aabbccdd","rssi":-40}],"leases":[{"id":"00112233aabbccdd","ip":"10.0.0.5","name":"x"}],"queries":["a.com","a.com","b.com"],"captured":[{"time":1,"user":"u","pass":"p"},{"user":"","pass":""}]}""")
         assertEquals(listOf(1, 6), full.channels)
         assertTrue(full.encrypted)
         assertTrue(full.portal)
         assertTrue(full.portalAvailable)
         assertEquals(io.github.gotchidock.link.RogueTarget(true, -48, 6, 2, true), full.target)
-        // portal is only believed while the AP is active.
+        // Real evil twin diagnostics: association, leases, DNS and captured credentials.
+        assertTrue(full.twin)
+        assertEquals(1, full.clients.size)
+        assertEquals("10.0.0.5", full.leases[0].ip)
+        assertEquals(listOf("a.com", "a.com", "b.com"), full.queries)
+        assertEquals(1, full.captured.size)
+        assertEquals("p", full.captured[0].password)
+        // twin and portal are only believed while the AP is active.
         assertFalse(state("""{"t":"r","active":false,"portal":true,"portal_available":true}""").portal)
+        assertFalse(state("""{"t":"r","active":false,"twin":true}""").twin)
     }
 
     @Test fun `wifi scan ignores malformed access points`() {

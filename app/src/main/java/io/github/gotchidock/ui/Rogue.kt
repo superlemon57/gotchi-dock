@@ -47,6 +47,7 @@ import io.github.gotchidock.Live
 import io.github.gotchidock.R
 import io.github.gotchidock.Saved
 import io.github.gotchidock.link.RogueAttack
+import io.github.gotchidock.link.RogueState
 import io.github.gotchidock.link.RogueTarget
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -118,7 +119,7 @@ fun Rogue(live: Live, saved: Saved, actions: Actions) {
                         } else {
                             if (selected != null) {
                                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    FilterChip(
+                                    if (!portal) FilterChip(
                                         encrypted, { encrypted = !encrypted }, { Text(stringResource(R.string.rogue_encrypted)) },
                                         leadingIcon = { Glyph(if (encrypted) R.drawable.ic_check else R.drawable.ic_lock, null, Modifier.size(18.dp)) },
                                     )
@@ -138,13 +139,14 @@ fun Rogue(live: Live, saved: Saved, actions: Actions) {
                         notice?.let { text -> Group { row { Entry(it, stringResource(text), leading = { Seal(R.drawable.ic_check, tone = Tone.GOOD) }) } } }
                     }
                 }
-                item {
+                if (active && state.twin) item { Diagnostics(state) }
+                if (!active) item {
                     Column(Modifier.padding(bottom = 8.dp)) {
                         Heading(stringResource(R.string.rogue_choose))
                         SearchField(query, stringResource(R.string.search_captures)) { query = it }
                     }
                 }
-                when {
+                if (!active) when {
                     all == null -> item { Note(R.string.loading) }
                     all.isEmpty() -> item { Note(R.string.rogue_no_captures) }
                     found.isNullOrEmpty() -> item { Note(R.string.search_none) }
@@ -223,6 +225,36 @@ fun Rogue(live: Live, saved: Saved, actions: Actions) {
 
 @Composable
 private fun Note(text: Int) = Text(stringResource(text), Modifier.padding(EDGE), color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+/** What the evil twin is catching while it runs: who joined, who got an address, what
+ * they asked for, and what they typed into the portal. For an authorised test. */
+@Composable
+private fun Diagnostics(state: RogueState) = Column(
+    Modifier.padding(bottom = GAP), verticalArrangement = Arrangement.spacedBy(GAP),
+) {
+    Group(title = R.string.twin_clients) {
+        if (state.clients.isEmpty()) row { Entry(it, stringResource(R.string.twin_none), leading = { Seal(R.drawable.ic_group) }) }
+        else state.clients.forEach { c ->
+            row { Entry(it, c.id.take(8), detail = c.rssi?.let { r -> stringResource(R.string.rssi_value, r) }, leading = { Seal(R.drawable.ic_group) }) }
+        }
+    }
+    Group(title = R.string.twin_leases) {
+        if (state.leases.isEmpty()) row { Entry(it, stringResource(R.string.twin_none), leading = { Seal(R.drawable.ic_place) }) }
+        else state.leases.forEach { l ->
+            row { Entry(it, l.ip, detail = l.name.ifEmpty { null }, leading = { Seal(R.drawable.ic_place) }) }
+        }
+    }
+    Group(title = R.string.twin_queries) {
+        if (state.queries.isEmpty()) row { Entry(it, stringResource(R.string.twin_none), leading = { Seal(R.drawable.ic_public) }) }
+        else state.queries.forEach { q -> row { Entry(it, q, leading = { Seal(R.drawable.ic_public) }) } }
+    }
+    Group(title = R.string.twin_captured) {
+        if (state.captured.isEmpty()) row { Entry(it, stringResource(R.string.twin_none), leading = { Seal(R.drawable.ic_key, tone = Tone.BAD) }) }
+        else state.captured.forEach { c ->
+            row { Entry(it, c.password, detail = c.user.ifEmpty { null }, leading = { Seal(R.drawable.ic_key, tone = Tone.BAD) }) }
+        }
+    }
+}
 
 /** What the Pi is doing. Red from edge to edge while it transmits, so it cannot be forgotten. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
