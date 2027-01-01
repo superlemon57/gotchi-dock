@@ -34,7 +34,7 @@ SHA-256 of the signing certificate:
 
 Check it with:
 
-    apksigner verify --print-certs gotchi-dock-v0.2.0.apk
+    apksigner verify --print-certs gotchi-dock-v0.3.0.apk
 
 ## Install the plugin
 
