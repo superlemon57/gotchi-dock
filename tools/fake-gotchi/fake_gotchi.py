@@ -6,6 +6,7 @@ Runs the real link code from gotchidock.py with made-up data. The pairing code i
 Scenarios are options; see --help.
 """
 import argparse
+import hashlib
 import html
 import http.server
 import itertools
@@ -34,12 +35,37 @@ NAMES = ["ExampleNet", "TestLab", "Guest 5G", "Café <b>x</b>", "\u202eoverride"
 class FakeRogue:
     """The protocol without a radio: no bettercap is contacted."""
 
+    APS = [
+        ("LabNet", "001122334455", 6, -48, 2, True, True),
+        ("Guest", "66778899aabb", 11, -71, 0, False, False),
+    ]
+
     def __init__(self, captures):
         self.captures = captures
-        self.active, self.item = False, None
+        self.active, self.item, self.encrypted = False, None, False
+        self.portal = False
+        self.channels = []
+        self.aps = [
+            {"id": hashlib.sha256(mac.encode()).hexdigest()[:16], "name": name, "channel": channel,
+             "rssi": rssi, "clients": clients, "secure": secure, "handshake": handshake}
+            for name, mac, channel, rssi, clients, secure, handshake in self.APS
+        ]
 
-    def status(self):
-        return {"active": self.active, "item": self.item, "available": True}
+    def _check_item(self, item, required):
+        if item is None and not required:
+            return
+        if not isinstance(item, str) or not re.fullmatch(r"[0-9a-f]{16}", item):
+            raise g.RogueError("bad_request")
+
+    def status(self, item=None):
+        self._check_item(item, False)
+        target = None
+        if isinstance(item, str) and item in self.captures.scan():
+            target = {"visible": True, "rssi": -52, "channel": 6, "clients": 2, "handshake": True}
+        return {"active": self.active, "item": self.item, "available": True,
+                "encrypted": self.active and self.encrypted,
+                "portal": self.active and self.portal, "portal_available": True,
+                "channels": list(self.channels), "target": target}
 
     def _capture(self, item, confirm):
         if confirm is not True or not isinstance(item, str) or not re.fullmatch(r"[0-9a-f]{16}", item):
@@ -49,10 +75,12 @@ class FakeRogue:
         if self.active:
             raise g.RogueError("busy")
 
-    def start(self, item, confirm=False):
+    def start(self, item, confirm=False, encrypted=False, portal=False):
+        if not isinstance(encrypted, bool) or not isinstance(portal, bool):
+            raise g.RogueError("bad_request")
         self._capture(item, confirm)
-        self.active, self.item = True, item
-        return self.status()
+        self.active, self.item, self.encrypted, self.portal = True, item, encrypted, portal
+        return self.status(item)
 
     def attack(self, item, action, confirm=False):
         self._capture(item, confirm)
@@ -61,11 +89,24 @@ class FakeRogue:
         return self.status()
 
     def stop(self):
-        self.active, self.item = False, None
+        self.active, self.item, self.encrypted, self.portal = False, None, False, False
         return self.status()
 
+    def scan(self):
+        return {"available": True, "running": True, "channels": list(self.channels), "aps": list(self.aps)}
+
+    def channel(self, channel):
+        if isinstance(channel, bool) or not isinstance(channel, int) or channel < 0 or channel > 253:
+            raise g.RogueError("bad_request")
+        if channel and g.channel_freq(channel) == 0:
+            raise g.RogueError("bad_request")
+        if self.active:
+            raise g.RogueError("busy")
+        self.channels = [] if channel == 0 else [channel]
+        return self.scan()
+
     def released(self):
-        self.active, self.item = False, None
+        self.stop()
 
 
 class FakeSource(g.DeviceSource):
@@ -93,7 +134,8 @@ class FakeSource(g.DeviceSource):
 
     def run_command(self, name):
         print("COMMAND", name, flush=True)
-        self.reboot.set()
+        if name != "passive":
+            self.reboot.set()
 
     def set_fix(self, fix):
         super().set_fix(fix)

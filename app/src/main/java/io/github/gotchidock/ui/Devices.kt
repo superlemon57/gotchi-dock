@@ -211,6 +211,22 @@ fun SettingsScreen(live: Live, saved: Saved, actions: Actions, add: () -> Unit, 
         Readable(spacing = 12) {
             ScreenTitle(stringResource(R.string.settings))
             DeviceSection(live, saved, actions, add, diagnose)
+            val pi = live.pis[saved.device?.id]
+            val canPassive = pi != null && !pi.plain
+            var askingPassive by rememberSaveable { mutableStateOf(false) }
+            OutlinedButton(onClick = { askingPassive = true }, modifier = Modifier.fillMaxWidth(), enabled = canPassive) {
+                Glyph(R.drawable.ic_pause, null, Modifier.size(18.dp))
+                Text(stringResource(R.string.passive_mode), Modifier.padding(start = 8.dp))
+            }
+            if (askingPassive) {
+                Confirm(
+                    stringResource(R.string.passive_question), stringResource(R.string.passive_detail),
+                    stringResource(R.string.passive_mode), dismiss = { askingPassive = false },
+                ) {
+                    askingPassive = false
+                    actions.command("passive")
+                }
+            }
             Heading(stringResource(R.string.settings_link), Modifier.padding(top = 8.dp))
             Toggle(R.string.set_link, null, s.enabled) { if (it) actions.start() else actions.stop() }
             Toggle(R.string.set_network, R.string.set_network_detail, s.network) { on -> actions.settings { it.copy(network = on) } }

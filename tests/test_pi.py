@@ -39,16 +39,37 @@ def beacon_pcapng(ssid=b"TestLab", channel=6, bssid=bytes.fromhex("001122334455"
 
 
 class FakeBettercap:
-    def __init__(self, running=True, channels=(1, 6, 11), fail=None, reason="command"):
+    def __init__(self, running=True, channels=(1, 6, 11), fail=None, reason="command", aps=None,
+                 portal=False):
         self.running, self.channels = running, list(channels)
         self.fail, self.reason = fail, reason
         self.commands = []
         self.unreachable = False
+        # When portal is true the DNS spoofer and HTTP server modules exist, as
+        # on a bettercap that can run an evil twin; dns_on/http_on track them.
+        self.portal = portal
+        self.dns_on = self.http_on = self.net_on = False
+        self.aps = list(aps) if aps is not None else [
+            {"mac": "00:11:22:33:44:55", "hostname": "TestLab", "channel": 6, "rssi": -55,
+             "encryption": "WPA2", "clients": [{"mac": "02:00:00:00:00:01"}], "handshake": True},
+            {"mac": "66:77:88:99:aa:bb", "hostname": "Guest", "frequency": 2462, "rssi": -70,
+             "encryption": "OPEN", "clients": [], "handshake": False},
+        ]
 
     def modules(self, timeout=2):
         if self.unreachable:
             raise g.BettercapError("down")
-        return [{"name": "wifi", "running": self.running, "state": {"channels": list(self.channels)}}]
+        mods = [{"name": "wifi", "running": self.running, "state": {"channels": list(self.channels)}}]
+        if self.portal:
+            mods.append({"name": "dns.spoof", "running": self.dns_on, "state": {}})
+            mods.append({"name": "http.server", "running": self.http_on, "state": {}})
+            mods.append({"name": "net.recon", "running": self.net_on, "state": {}})
+        return mods
+
+    def wifi(self, timeout=2):
+        if self.unreachable:
+            raise g.BettercapError("down")
+        return {"aps": list(self.aps)}
 
     def run(self, command, timeout=4):
         self.commands.append(command)
@@ -61,6 +82,18 @@ class FakeBettercap:
         elif command.startswith("wifi.recon.channel "):
             value = command.split(" ", 1)[1]
             self.channels = [] if value == "clear" else [int(x) for x in value.split(",")]
+        elif command == "dns.spoof on":
+            self.dns_on = True
+        elif command == "dns.spoof off":
+            self.dns_on = False
+        elif command == "http.server on":
+            self.http_on = True
+        elif command == "http.server off":
+            self.http_on = False
+        elif command == "net.recon on":
+            self.net_on = True
+        elif command == "net.recon off":
+            self.net_on = False
         return {"success": True}
 
 
@@ -326,9 +359,11 @@ class LinkTest(unittest.TestCase):
         self.assertEqual(p.until("reply")["code"], "bad_request")
         p.send(t="cmd", id=5, do="reboot")
         self.assertTrue(p.until("reply")["ok"])
+        p.send(t="cmd", id=7, do="passive")
+        self.assertTrue(p.until("reply")["ok"])
         p.send(t="capture_delete", id=6, item=item)
         self.assertTrue(p.until("reply")["ok"])
-        self.assertEqual(self.dev.ran, ["reboot"])
+        self.assertEqual(self.dev.ran, ["reboot", "passive"])
 
     def test_rogue_protocol(self):
         p = self.connect()
@@ -341,12 +376,15 @@ class LinkTest(unittest.TestCase):
         item = g.Captures.ident(name)
         p.send(t="rogue_status", id=10)
         self.assertEqual(p.until("reply"), {"t": "reply", "id": 10, "ok": True, "active": False,
-                                            "item": None, "available": True})
+                                            "item": None, "available": True, "encrypted": False,
+                                            "portal": False, "portal_available": False,
+                                            "channels": [1, 6, 11], "target": None})
         p.send(t="rogue_start", id=11, item=item, confirm=False)
         self.assertEqual(p.until("reply")["code"], "bad_request")
         p.send(t="rogue_start", id=12, item=item, confirm=True)
         started = p.until("reply")
-        self.assertEqual((started["ok"], started["active"], started["item"]), (True, True, item))
+        self.assertEqual((started["ok"], started["active"], started["item"], started["encrypted"]), (True, True, item, False))
+        self.assertEqual(started["target"], {"visible": True, "rssi": -55, "channel": 6, "clients": 1, "handshake": True})
         self.assertEqual(bettercap.commands[-6:], [
             "wifi.recon.channel 6", 'set wifi.ap.ssid "TestLab"', "set wifi.ap.bssid 00:11:22:33:44:55",
             "set wifi.ap.channel 6", "set wifi.ap.encryption false", "wifi.ap",
@@ -370,6 +408,39 @@ class LinkTest(unittest.TestCase):
         now[0] = 2.0
         p.send(t="rogue_start", id=18, item=item, confirm=True)
         self.assertTrue(p.until("reply")["ok"])
+        p.send(t="rogue_stop", id=19)
+        self.assertTrue(p.until("reply")["ok"])
+        now[0] = 3.0
+        p.send(t="wifi_scan", id=20)
+        scan = p.until("reply")
+        self.assertEqual((scan["ok"], scan["available"], scan["running"], scan["channels"]), (True, True, True, [1, 6, 11]))
+        self.assertEqual([a["name"] for a in scan["aps"]], ["TestLab", "Guest"])
+        self.assertEqual({k: scan["aps"][0][k] for k in ("channel", "rssi", "clients", "secure", "handshake")},
+                         {"channel": 6, "rssi": -55, "clients": 1, "secure": True, "handshake": True})
+        self.assertEqual(scan["aps"][1]["secure"], False)
+        self.assertEqual(len(scan["aps"][0]["id"]), 16)
+        self.assertNotIn("11:22:33", scan["aps"][0]["id"])
+        p.send(t="wifi_channel", id=21, channel=6)
+        locked = p.until("reply")
+        self.assertEqual((locked["ok"], locked["channels"]), (True, [6]))
+        self.assertEqual(bettercap.commands[-1], "wifi.recon.channel 6")
+        now[0] = 3.5
+        p.send(t="wifi_channel", id=22, channel=0)
+        self.assertEqual(p.until("reply")["channels"], [])
+        self.assertEqual(bettercap.commands[-1], "wifi.recon.channel clear")
+        for bad in (254, -1, True, "6", None):
+            p.send(t="wifi_channel", id=23, channel=bad)
+            self.assertEqual(p.until("reply")["code"], "bad_request")
+        p.send(t="rogue_status", id=24, item=item)
+        self.assertEqual(p.until("reply")["target"]["visible"], True)
+        p.send(t="rogue_status", id=25, item="../../etc/passwd")
+        self.assertEqual(p.until("reply")["code"], "bad_request")
+        p.send(t="rogue_start", id=26, item=item, encrypted="yes", confirm=True)
+        self.assertEqual(p.until("reply")["code"], "bad_request")
+        now[0] = 4.0
+        p.send(t="rogue_start", id=27, item=item, encrypted=True, confirm=True)
+        self.assertEqual(p.until("reply")["encrypted"], True)
+        self.assertEqual(bettercap.commands[-3:], ["set wifi.ap.channel 6", "set wifi.ap.encryption true", "wifi.ap"])
         self.link.close()
         self.wait(lambda: "wifi.recon off" in bettercap.commands)
 
@@ -443,24 +514,31 @@ class Rogue(unittest.TestCase):
         self.capture()
         bc = FakeBettercap(channels=(1, 6, 11))
         rogue = g.RogueController(self.captures, bc)
-        self.assertEqual(rogue.status(), {"active": False, "item": None, "available": True})
+        idle = {"active": False, "item": None, "available": True, "encrypted": False,
+                "portal": False, "portal_available": False, "channels": [1, 6, 11], "target": None}
+        self.assertEqual(rogue.status(), idle)
         with self.assertRaises(g.RogueError) as e:
             rogue.start(self.item, False)
         self.assertEqual(e.exception.code, "bad_request")
         started = rogue.start(self.item, True)
-        self.assertEqual(started, {"active": True, "item": self.item, "available": True})
+        target = {"visible": True, "rssi": -55, "channel": 6, "clients": 1, "handshake": True}
+        self.assertEqual(started, {"active": True, "item": self.item, "available": True, "encrypted": False,
+                                   "portal": False, "portal_available": False,
+                                   "channels": [6], "target": target})
         self.assertEqual(bc.commands, [
             "wifi.recon.channel 6", 'set wifi.ap.ssid "TestLab"', "set wifi.ap.bssid 00:11:22:33:44:55",
             "set wifi.ap.channel 6", "set wifi.ap.encryption false", "wifi.ap",
         ])
-        self.assertEqual(rogue.status(), {"active": True, "item": self.item, "available": True})
+        self.assertEqual(rogue.status(), {"active": True, "item": self.item, "available": True, "encrypted": False,
+                                          "portal": False, "portal_available": False,
+                                          "channels": [6], "target": target})
         with self.assertRaises(g.RogueError) as e:
             rogue.start(self.item, True)
         self.assertEqual(e.exception.code, "busy")
         stopped = rogue.stop()
-        self.assertEqual(stopped, {"active": False, "item": None, "available": True})
+        self.assertEqual(stopped, idle)
         self.assertEqual(bc.commands[-3:], ["wifi.recon.channel 1,6,11", "wifi.recon off", "wifi.recon on"])
-        self.assertEqual(rogue.status(), {"active": False, "item": None, "available": True})
+        self.assertEqual(rogue.status(), idle)
 
     def test_starts_and_stops_wifi_when_it_was_off(self):
         self.capture()
@@ -551,6 +629,8 @@ class Rogue(unittest.TestCase):
                 if self.headers.get("Authorization") != auth:
                     return self.reply(401, b"no")
                 seen.append(("GET", self.path, None))
+                if self.path == "/api/session/wifi":
+                    return self.reply(200, b'{"aps":[]}')
                 self.reply(200, json.dumps([{"name": "wifi", "running": True,
                                              "state": {"channels": [1, 6]}}]).encode())
 
@@ -570,8 +650,10 @@ class Rogue(unittest.TestCase):
         self.addCleanup(server.shutdown)
         bc = g.Bettercap(host="127.0.0.1", port=server.server_address[1], username="pwnagotchi", password="secret")
         self.assertEqual(bc.modules()[0]["name"], "wifi")
+        self.assertEqual(bc.wifi(), {"aps": []})
         self.assertTrue(bc.run("wifi.ap")["success"])
-        self.assertEqual(seen, [("GET", "/api/session/modules", None), ("POST", "/api/session", b'{"cmd":"wifi.ap"}')])
+        self.assertEqual(seen, [("GET", "/api/session/modules", None), ("GET", "/api/session/wifi", None),
+                                ("POST", "/api/session", b'{"cmd":"wifi.ap"}')])
         with self.assertRaises(g.BettercapError) as e:
             bc.run("bad")
         self.assertEqual(e.exception.reason, "command")
@@ -579,6 +661,106 @@ class Rogue(unittest.TestCase):
         with self.assertRaises(g.BettercapError) as e:
             wrong.modules()
         self.assertEqual(e.exception.reason, "status")
+
+    def test_scan_channel_and_target(self):
+        self.capture()
+        bc = FakeBettercap()
+        now = [0.0]
+        rogue = g.RogueController(self.captures, bc, clock=lambda: now[0])
+        scan = rogue.scan()
+        self.assertEqual((scan["available"], scan["running"], scan["channels"]), (True, True, [1, 6, 11]))
+        self.assertEqual([(a["name"], a["channel"], a["rssi"], a["clients"], a["secure"], a["handshake"])
+                          for a in scan["aps"]],
+                         [("TestLab", 6, -55, 1, True, True), ("Guest", 11, -70, 0, False, False)])
+        ids = [a["id"] for a in scan["aps"]]
+        self.assertEqual(len(set(ids)), 2)
+        self.assertTrue(all(g.RogueController.ID.fullmatch(i) for i in ids))
+        self.assertEqual(rogue.channel(6)["channels"], [6])
+        self.assertEqual(bc.commands, ["wifi.recon.channel 6"])
+        now[0] = 0.5
+        self.assertEqual(rogue.channel(0)["channels"], [])
+        self.assertEqual(bc.commands[-1], "wifi.recon.channel clear")
+        for bad in (-1, 254, True, "6", None, 1.5):
+            with self.assertRaises(g.RogueError) as e:
+                rogue.channel(bad)
+            self.assertEqual(e.exception.code, "bad_request")
+        now[0] = 1.0
+        self.assertEqual(rogue.status(self.item)["target"],
+                         {"visible": True, "rssi": -55, "channel": 6, "clients": 1, "handshake": True})
+        now[0] = 2.0
+        bc.aps = []
+        self.assertEqual(rogue.status(self.item)["target"],
+                         {"visible": False, "rssi": None, "channel": None, "clients": 0, "handshake": False})
+        with self.assertRaises(g.RogueError) as e:
+            rogue.status("../../etc/passwd")
+        self.assertEqual(e.exception.code, "bad_request")
+        now[0] = 3.0
+        rogue.start(self.item, True, encrypted=True)
+        with self.assertRaises(g.RogueError) as e:
+            rogue.channel(1)
+        self.assertEqual(e.exception.code, "busy")
+        self.assertEqual(rogue.status()["encrypted"], True)
+        bc.unreachable = True
+        now[0] = 4.0
+        self.assertEqual(rogue.status()["available"], False)
+        self.assertEqual(rogue.scan(), {"available": False, "running": False, "channels": [], "aps": []})
+        no_bc = g.RogueController(self.captures, None)
+        with self.assertRaises(g.RogueError) as e:
+            no_bc.channel(6)
+        self.assertEqual(e.exception.code, "unavailable")
+        self.assertEqual(no_bc.scan(), {"available": False, "running": False, "channels": [], "aps": []})
+
+    def test_evil_twin_portal(self):
+        self.capture()
+        # Without the DNS spoofer and HTTP server, the portal is refused.
+        bare = FakeBettercap()
+        rogue = g.RogueController(self.captures, bare, clock=lambda: [0.0][0])
+        self.assertEqual(rogue.status()["portal_available"], False)
+        with self.assertRaises(g.RogueError) as e:
+            rogue.start(self.item, True, portal=True)
+        self.assertEqual(e.exception.code, "no_portal")
+        # With both modules present the evil twin brings them up in order.
+        bc = FakeBettercap(portal=True)
+        now = [0.0]
+        rogue = g.RogueController(self.captures, bc, clock=lambda: now[0])
+        self.assertEqual(rogue.status()["portal_available"], True)
+        started = rogue.start(self.item, True, portal=True)
+        self.assertEqual((started["portal"], started["portal_available"]), (True, True))
+        self.assertEqual(bc.commands[-7:], [
+            "set http.server.path %s" % g.PORTAL_DIR,
+            "set http.server.address %s" % g.PORTAL_ADDR,
+            "http.server on",
+            "set dns.spoof.all true",
+            "set dns.spoof.address %s" % g.PORTAL_ADDR,
+            "net.recon on",
+            "dns.spoof on",
+        ])
+        self.assertTrue(bc.dns_on and bc.http_on and bc.net_on)
+        stopped = rogue.stop()
+        self.assertEqual(stopped["portal"], False)
+        # The portal is torn down first, then wifi.recon is put back as it was.
+        down = bc.commands.index("dns.spoof off")
+        self.assertEqual(bc.commands[down:down + 3], ["dns.spoof off", "net.recon off", "http.server off"])
+        self.assertFalse(bc.dns_on or bc.http_on or bc.net_on)
+        self.assertEqual(bc.commands[-3:], ["wifi.recon.channel 1,6,11", "wifi.recon off", "wifi.recon on"])
+
+    def test_portal_page(self):
+        folder = os.path.join(self.dir, "portal")
+        g.write_portal(folder)
+        with open(os.path.join(folder, "index.html"), encoding="utf-8") as fp:
+            text = fp.read()
+        self.assertIn("<form", text)
+        self.assertIn("password", text)
+
+    def test_passive_file(self):
+        folder = os.path.join(self.dir, "confd")
+        g.write_passive(folder)
+        path = os.path.join(folder, "gotchidock-passive.toml")
+        with open(path) as fp:
+            text = fp.read()
+        for key in ("deauth = false", "associate = false", "advertise = false"):
+            self.assertIn(key, text)
+        self.assertEqual(os.stat(path).st_mode & 0o777, 0o600)
 
     def test_attack_target_errors(self):
         self.capture("no_suffix.pcapng", os.urandom(2000))

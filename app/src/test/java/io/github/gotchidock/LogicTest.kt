@@ -41,6 +41,25 @@ class LogicTest {
         assertEquals(RogueState(false, null, true), state("""{"t":"r","active":false,"item":"0000000000000001","available":true}"""))
         assertEquals(RogueState(true, null, false), state("""{"t":"r","active":true,"item":"../../etc/passwd","available":"true"}"""))
         assertEquals(RogueState(true, null, false), state("""{"t":"r","active":true,"item":"000000000000000A"}"""))
+        val full = state("""{"t":"r","active":true,"item":"0000000000000001","available":true,"encrypted":true,"portal":true,"portal_available":true,"channels":[1,6,999,"x"],"target":{"visible":true,"rssi":-48,"channel":6,"clients":2,"handshake":true}}""")
+        assertEquals(listOf(1, 6), full.channels)
+        assertTrue(full.encrypted)
+        assertTrue(full.portal)
+        assertTrue(full.portalAvailable)
+        assertEquals(io.github.gotchidock.link.RogueTarget(true, -48, 6, 2, true), full.target)
+        // portal is only believed while the AP is active.
+        assertFalse(state("""{"t":"r","active":false,"portal":true,"portal_available":true}""").portal)
+    }
+
+    @Test fun `wifi scan ignores malformed access points`() {
+        val scan = io.github.gotchidock.link.WifiScan.of(
+            Wire.decode("""{"t":"r","available":true,"running":true,"channels":[6,0],"aps":[{"id":"0000000000000001","name":"Lab","channel":6,"rssi":-50,"clients":2,"secure":true,"handshake":true},{"id":"../x","name":"bad"},{"id":"0000000000000002","name":"Guest","channel":11,"rssi":-70}]}""".toByteArray()),
+        )
+        assertEquals(listOf(6), scan.channels)
+        assertEquals(2, scan.aps.size)
+        assertEquals(io.github.gotchidock.link.WifiAp("0000000000000001", "Lab", 6, -50, 2, true, true), scan.aps[0])
+        assertEquals(false, scan.aps[1].secure)
+        assertEquals(false, scan.aps[1].handshake)
     }
 
     @Test fun `listens on tethers, never on mobile data or unknown interfaces`() {

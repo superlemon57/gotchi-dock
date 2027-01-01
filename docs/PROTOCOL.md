@@ -55,14 +55,16 @@ Other pairing errors: `locked` (with `wait` in seconds), `expired`, `pairing_clo
 | `t` | Fields |
 |---|---|
 | `gps` | `lat`, `lon`, `alt`, `acc`, `speed`, `time` (RFC 3339), `age` (ms since the fix). The Pi uses `age` and its monotonic clock, never its wall clock |
-| `cmd` | `id`, `do`: `reboot`, `shutdown`, `restart_auto`, `restart_manual` |
+| `cmd` | `id`, `do`: `reboot`, `shutdown`, `restart_auto`, `restart_manual`, `passive` |
 | `captures` | `id`, `offset`. Reply: `items` (`id`, `name`, `ext`, `size`, `time`, `gps`), `total` |
 | `capture_get` | `id`, `item`, `offset`. Reply: `data` (base64, 48 KiB at most), `size` |
 | `capture_delete` | `id`, `item` |
-| `rogue_status` | `id`. Reply: `active`, `item` (null or a capture id), `available` |
-| `rogue_start` | `id`, `item`, `confirm`: must be `true`. Reply: `active`, `item`, `available` |
-| `rogue_stop` | `id`. Reply: `active`, `item`, `available` |
-| `rogue_attack` | `id`, `item`, `action`: `deauth` or `assoc`, `confirm`: must be `true`. Reply: `active`, `item`, `available` |
+| `rogue_status` | `id`, optional `item`. Reply: the status shape below |
+| `rogue_start` | `id`, `item`, `confirm`: must be `true`, optional `encrypted`, optional `portal`. Reply: the status shape |
+| `rogue_stop` | `id`. Reply: the status shape |
+| `rogue_attack` | `id`, `item`, `action`: `deauth` or `assoc`, `confirm`: must be `true`. Reply: the status shape |
+| `wifi_scan` | `id`. Reply: `available`, `running`, `channels`, `aps` (`id`, `name`, `channel`, `rssi`, `clients`, `secure`, `handshake`) |
+| `wifi_channel` | `id`, `channel` (0 clears the lock). Reply: the `wifi_scan` shape |
 | `log_open` | `src`: `pwnagotchi`, `bettercap`, `system`; `cursor` or null |
 | `log_close` | |
 | `ping` | every 15 s; either side closes after 45 s of silence |
@@ -71,10 +73,14 @@ The `boot` role accepts `log_open` (`system`), `log_close` and `ping` only. It e
 
 ## Lab Wi-Fi actions
 
-`rogue_*` requests are refused with `ok: false` and one of these codes: `bad_request`, `not_found`, `unavailable`, `busy`, `no_ap`, `no_target`, `failed`.
+`rogue_*` requests are refused with `ok: false` and one of these codes: `bad_request`, `not_found`, `unavailable`, `busy`, `no_ap`, `no_target`, `no_portal`, `failed`.
+
+The rogue status shape is `active`, `item` (null or a capture id), `available`, `encrypted`, `portal`, `portal_available`, `channels` (the recon lock), and `target` (null, or `visible`, `rssi`, `channel`, `clients`, `handshake` for the capture's access point).
 
 - `item` is always an opaque capture id; the Pi reads the capture, never a path from the phone.
-- `rogue_start` broadcasts cloned beacons through bettercap's `wifi.ap` using the capture's SSID, BSSID and channel. `rogue_stop` stops them. An unfinished beacon is also stopped when the phone's session ends.
+- `rogue_start` broadcasts cloned beacons through bettercap's `wifi.ap` using the capture's SSID, BSSID and channel. `encrypted` sets `wifi.ap.encryption` (a WPA2 beacon flag only; no key is ever set or recovered). `rogue_stop` stops them. An unfinished beacon is also stopped when the phone's session ends.
+- `portal` adds an evil twin: on top of the cloned beacon the Pi serves a fixed captive-portal page over `http.server` and points every DNS answer at it with `dns.spoof` (`net.recon` on). It is refused with `no_portal` when those modules are absent; `portal_available` reports whether they exist. The portal page and its folder are owned by the plugin; no password is ever recovered. The portal is torn down first on stop.
+- `wifi_scan` reads bettercap's access-point list; each entry's `id` is an opaque hash of the BSSID. `wifi_channel` locks recon to one channel (`wifi.recon.channel`) or clears it, which lets a target be found faster.
 - `rogue_attack` sends a fixed bettercap action for the capture's BSSID: `wifi.deauth` (`deauth`, all currently seen clients of that access point) or `wifi.assoc` (`assoc`, association request, which may yield a PMKID). They require bettercap's Wi-Fi module to be running and a currently visible access point; no action is sent for a capture without a valid BSSID. Lab actions set bettercap's `wifi.deauth.open`/`acquired` and `wifi.assoc.open`/`acquired` settings in the running bettercap session; those settings stay until bettercap restarts.
 - The Pi logs only fixed action outcomes, never the network name, MAC address or position.
 - These messages transmit radio frames. They are for networks the user owns or is authorised to test.

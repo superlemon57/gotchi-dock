@@ -6,7 +6,7 @@
 |---|---|
 | JVM and Python, on a computer | Pairing, reconnection, position written next to a capture, commands, captures, log resume and boot progress, between the app's real network code and the plugin's real code |
 | Same | Attacks: wrong code, lock, relay with another certificate, malformed and oversized messages, slow and silent connections, 50 000 mutated messages, revoked device |
-| Same, with a fake bettercap | Rogue AP protocol, capture metadata parsing, command quoting, beacon start and restore, deauth and assoc errors |
+| Same, with a fake bettercap | Rogue AP protocol, capture metadata parsing, command quoting, beacon start and restore, WPA2 flag, channel lock and scan, target lookup, evil-twin portal bring-up and teardown, deauth and assoc errors |
 | Robolectric, on a computer | Every main screen and the widget, drawn in light, dark, French, large font, folding and tablet sizes |
 | Android emulator, on every push | The shrunk APK installs and opens on Android 12, 16 and 17 |
 | Pixel phone and Raspberry Pi Zero W | Detection and tethering over USB, pairing, face, position, full screen, themes and widget, with version 0.1.3. Bluetooth, network links and GrapheneOS have no recorded result |
@@ -23,7 +23,7 @@ These come from documentation or from reading source code. The checklist below s
 6. The Pi's kernel stall described in raspberrypi/linux#7829 is cured by turning tethering off and on.
 7. Boot progress reaches the phone early enough to be useful. It depends on when `usb0` gets its address.
 
-The Rogue AP lab actions have only run against a fake bettercap. Beacon cloning, deauth, association and PMKID capture on real hardware have no recorded result.
+The Rogue AP lab actions have only run against a fake bettercap. Beacon cloning, deauth, association, PMKID capture and the evil-twin captive portal on real hardware have no recorded result. The pwnagotchi image ships bettercap 2.32.4, whose `wifi.ap` only injects beacons (no client association or DHCP), so the portal and DNS spoof come up but do not bridge real clients; on that binary the evil twin is a clone beacon plus a captive page reachable only on the same link, not a full data path.
 
 ## Checklist with a Pi
 

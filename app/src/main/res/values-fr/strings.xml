@@ -270,8 +270,6 @@
     <string name="rogue_need_plugin">Installez le plugin sur le Pi pour utiliser cette page.</string>
     <string name="rogue_waiting">Vérification des outils Wi-Fi du Pi</string>
     <string name="rogue_unavailable">L’API de bettercap ne répond pas sur le Pi. Les actions de labo sont indisponibles.</string>
-    <string name="rogue_lab">Labo uniquement. Chaque action émet des trames Wi-Fi. Utilisez-la seulement sur des réseaux que vous possédez ou êtes autorisé à tester.</string>
-    <string name="rogue_beacon">Balises clonées</string>
     <string name="rogue_active">Diffusion de %1$s</string>
     <string name="rogue_current">la capture sélectionnée</string>
     <string name="rogue_idle">Aucune balise diffusée</string>
@@ -279,7 +277,6 @@
     <string name="rogue_start_question">Démarrer l’AP pirate ?</string>
     <string name="rogue_start_detail">Le Pi diffuse des balises avec le nom, le BSSID et le canal de cette capture jusqu’à l’arrêt ou la déconnexion.</string>
     <string name="rogue_stop">Arrêter la balise</string>
-    <string name="rogue_attacks">Autres actions de labo</string>
     <string name="rogue_deauth">Désauthentifier les clients</string>
     <string name="rogue_assoc">Envoyer une association</string>
     <string name="rogue_deauth_question">Envoyer des trames de désauthentification ?</string>
@@ -295,4 +292,33 @@
     <string name="rogue_error_busy">Patientez un instant ou arrêtez d’abord l’AP pirate.</string>
     <string name="rogue_error_failed">Le Pi n’a pas pu exécuter la demande.</string>
     <string name="rogue_error_not_found">Cette capture n’est plus sur le Pi.</string>
+    <string name="rogue_encrypted">Balise WPA2</string>
+    <!-- Evil twin : cloner la balise et lancer un portail captif avec DNS spoofé. -->
+    <string name="rogue_portal">Portail captif</string>
+    <string name="rogue_twin_active">Evil twin %1$s</string>
+    <string name="rogue_portal_up">Portail et DNS actifs</string>
+    <string name="rogue_twin_question">Démarrer l’evil twin ?</string>
+    <string name="rogue_twin_detail">En plus de la balise clonée, le Pi sert un portail captif et redirige toutes les réponses DNS vers lui. Aucun mot de passe n’est récupéré. Réseaux de labo seulement.</string>
+    <string name="rogue_error_no_portal">Ce bettercap n’a pas de spoof DNS ni de serveur HTTP pour un portail captif.</string>
+    <string name="rogue_target_visible">Visible</string>
+    <string name="rogue_target_absent">Non vu</string>
+    <string name="rogue_handshake_yes">Handshake</string>
+    <string name="rogue_handshake_no">Aucun handshake</string>
+    <string name="channel_value">Canal %1$d</string>
+    <string name="rssi_value">%1$d dBm</string>
+    <string name="clients_value">Clients %1$d</string>
+    <string name="captures_tab">Poignées de main</string>
+    <string name="aps_tab">APs</string>
+    <string name="hidden_ssid">Masqué</string>
+    <string name="refresh">Actualiser</string>
+    <string name="wifi_scan">Scan Wi-Fi</string>
+    <string name="wifi_unavailable">Scan Wi-Fi indisponible</string>
+    <string name="wifi_scanning">Scan en cours</string>
+    <string name="wifi_no_aps">Aucun point d’accès</string>
+    <string name="channel_lock">Verrouiller le canal</string>
+    <string name="channel_auto">Auto</string>
+    <string name="new_capture">Nouvelle capture : %1$s</string>
+    <string name="passive_mode">Mode passif</string>
+    <string name="passive_question">Passer le Pi en mode passif ?</string>
+    <string name="passive_detail">pwnagotchi redémarre sans désauthentification, association ni publicité.</string>
 </resources>

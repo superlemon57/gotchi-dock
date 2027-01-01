@@ -31,6 +31,7 @@ import io.github.gotchidock.link.PwnDroidServer
 import io.github.gotchidock.link.RogueAttack
 import io.github.gotchidock.link.RogueState
 import io.github.gotchidock.link.Transport
+import io.github.gotchidock.link.WifiScan
 import io.github.gotchidock.link.bytes
 import io.github.gotchidock.link.flag
 import io.github.gotchidock.link.hex
@@ -92,7 +93,9 @@ data class Live(
     val capturesTotal: Int = 0,
     val logs: List<LogLine> = emptyList(),
     val newCapture: Int = 0,
+    val lastCapture: Capture? = null,
     val rogue: RogueState? = null,
+    val wifi: WifiScan? = null,
 )
 
 /** The link, the position and everything received. One instance, alive while [DockService] runs. */
@@ -281,7 +284,7 @@ class Dock(private val context: Context, val store: Store) {
             if (!sessions.remove(id, session)) return
             _live.update {
                 val gone = it.copy(pis = it.pis - id, last = it.last + listOfNotNull(it.pis[id]?.let { p -> id to p }))
-                if (id == store.saved.value.device?.id) gone.copy(rogue = null) else gone
+                if (id == store.saved.value.device?.id) gone.copy(rogue = null, wifi = null) else gone
             }
             requests.values.filter { it.session === session }.forEach { it.answer.cancel() }
             if (startAfterReboot) {
@@ -312,6 +315,7 @@ class Dock(private val context: Context, val store: Store) {
                             captures = it.captures?.let { list -> (listOf(item) + list.filter { c -> c.id != item.id }).take(MAX_CAPTURES) },
                             capturesTotal = it.capturesTotal + if (known) 0 else 1,
                             newCapture = it.newCapture + if (known) 0 else 1,
+                            lastCapture = if (known) it.lastCapture else item,
                         )
                     }
                 }
@@ -334,7 +338,7 @@ class Dock(private val context: Context, val store: Store) {
 
     fun select(id: String) {
         store.update { it.copy(current = id) }
-        _live.update { it.copy(captures = null, capturesTotal = 0, logs = emptyList(), rogue = null) }
+        _live.update { it.copy(captures = null, capturesTotal = 0, logs = emptyList(), rogue = null, wifi = null, lastCapture = null) }
         buffers.clear()
     }
 
@@ -345,7 +349,7 @@ class Dock(private val context: Context, val store: Store) {
         server?.disconnect(id)
         _live.update {
             val gone = it.copy(pis = it.pis - id, last = it.last - id, captures = null, logs = emptyList())
-            if (wasCurrent) gone.copy(rogue = null) else gone
+            if (wasCurrent) gone.copy(rogue = null, wifi = null, lastCapture = null) else gone
         }
     }
 
@@ -393,15 +397,17 @@ class Dock(private val context: Context, val store: Store) {
     private fun failed(answer: JsonObject?): String? =
         if (answer == null) "failed" else if (answer.flag("ok")) null else answer.text("code", 40) ?: "failed"
 
-    suspend fun refreshRogue() {
-        val answer = requestAnswer("rogue_status")
+    suspend fun refreshRogue(item: String?) {
+        val answer = if (item == null) requestAnswer("rogue_status") else requestAnswer("rogue_status", "item" to item)
         _live.update { it.copy(rogue = answer?.takeIf { reply -> reply.flag("ok") }?.let(RogueState::of)) }
     }
 
-    suspend fun startRogue(capture: Capture): String? {
-        val answer = requestAnswer("rogue_start", "item" to capture.id, "confirm" to true)
+    suspend fun startRogue(capture: Capture, encrypted: Boolean, portal: Boolean): String? {
+        val answer = requestAnswer("rogue_start", "item" to capture.id, "encrypted" to encrypted,
+            "portal" to portal, "confirm" to true)
         failed(answer)?.let { return it }
         _live.update { it.copy(rogue = RogueState.of(answer!!)) }
+        loadCaptures(false)
         return null
     }
 
@@ -409,6 +415,7 @@ class Dock(private val context: Context, val store: Store) {
         val answer = requestAnswer("rogue_stop")
         failed(answer)?.let { return it }
         _live.update { it.copy(rogue = RogueState.of(answer!!)) }
+        loadCaptures(false)
         return null
     }
 
@@ -416,6 +423,19 @@ class Dock(private val context: Context, val store: Store) {
         val answer = requestAnswer("rogue_attack", "item" to capture.id, "action" to action.code, "confirm" to true)
         failed(answer)?.let { return it }
         _live.update { it.copy(rogue = RogueState.of(answer!!)) }
+        loadCaptures(false)
+        return null
+    }
+
+    suspend fun scanWifi() {
+        val answer = requestAnswer("wifi_scan") ?: return
+        _live.update { it.copy(wifi = if (answer.flag("ok")) WifiScan.of(answer) else WifiScan()) }
+    }
+
+    suspend fun setWifiChannel(channel: Int): String? {
+        val answer = requestAnswer("wifi_channel", "channel" to channel)
+        failed(answer)?.let { return it }
+        _live.update { it.copy(wifi = WifiScan.of(answer!!)) }
         return null
     }
 
@@ -433,7 +453,7 @@ class Dock(private val context: Context, val store: Store) {
         } else {
             false
         }
-        if (done && name != "shutdown") {
+        if (done && name != "shutdown" && name != "passive") {
             if (device.plain) follow(complete = true) else startAfterReboot = true
         }
         done

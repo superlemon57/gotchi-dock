@@ -159,11 +159,10 @@ class ScreensTest {
                 connected.copy(rogue = RogueState(false, null, true)),
                 Sample.saved,
                 Pairing.Closed,
-                Actions(startRogue = { started = it.id; null }),
+                Actions(startRogue = { capture, _, _ -> started = capture.id; null }),
                 Tab.ROGUE,
             )
         }
-        rule.onNodeWithText("Lab only.", substring = true).assertIsDisplayed()
         rule.onNodeWithText("TestLab").performClick()
         rule.onNodeWithText("Start Rogue AP").performClick()
         rule.onNodeWithText("Start the Rogue AP?").assertIsDisplayed()
@@ -179,7 +178,18 @@ class ScreensTest {
             )
         }
         rule.onNodeWithText("Broadcasting TestLab").assertIsDisplayed()
-        rule.onNodeWithText("Stop the beacon").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Stop the beacon").assertIsDisplayed()
+    }
+
+    @Test fun rogueTwin() {
+        show("rogue-twin") {
+            Root(
+                connected.copy(rogue = RogueState(true, "0000000000000002", true, portal = true, portalAvailable = true)),
+                Sample.saved, Pairing.Closed, Sample.actions, Tab.ROGUE,
+            )
+        }
+        rule.onNodeWithText("Evil twin TestLab").assertIsDisplayed()
+        rule.onNodeWithText("Portal and DNS up").assertIsDisplayed()
     }
 
     @Test fun rogueFrench() = show("rogue-fr", "fr") {

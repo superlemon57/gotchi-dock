@@ -69,7 +69,34 @@ data class Capture(
 
 enum class RogueAttack(val code: String) { DEAUTH("deauth"), ASSOC("assoc") }
 
-data class RogueState(val active: Boolean = false, val item: String? = null, val available: Boolean = false) {
+data class RogueTarget(
+    val visible: Boolean = false,
+    val rssi: Int? = null,
+    val channel: Int? = null,
+    val clients: Int = 0,
+    val handshake: Boolean = false,
+) {
+    companion object {
+        fun of(m: JsonObject) = RogueTarget(
+            visible = m.flag("visible"),
+            rssi = m.integer("rssi", -150L..0L)?.toInt(),
+            channel = m.integer("channel", 1L..253L)?.toInt(),
+            clients = m.integer("clients", 0L..1000L)?.toInt() ?: 0,
+            handshake = m.flag("handshake"),
+        )
+    }
+}
+
+data class RogueState(
+    val active: Boolean = false,
+    val item: String? = null,
+    val available: Boolean = false,
+    val encrypted: Boolean = false,
+    val portal: Boolean = false,
+    val portalAvailable: Boolean = false,
+    val channels: List<Int> = emptyList(),
+    val target: RogueTarget? = null,
+) {
     companion object {
         private val ID = Regex("[0-9a-f]{16}")
 
@@ -79,8 +106,53 @@ data class RogueState(val active: Boolean = false, val item: String? = null, val
                 active = active,
                 item = m.raw("item")?.takeIf(ID::matches)?.takeIf { active },
                 available = m.flag("available"),
+                encrypted = active && m.flag("encrypted"),
+                portal = active && m.flag("portal"),
+                portalAvailable = m.flag("portal_available"),
+                channels = m.ints("channels", 64, 1..253),
+                target = (m["target"] as? JsonObject)?.let(RogueTarget::of),
             )
         }
+    }
+}
+
+data class WifiAp(
+    val id: String,
+    val name: String,
+    val channel: Int,
+    val rssi: Int,
+    val clients: Int,
+    val secure: Boolean,
+    val handshake: Boolean,
+) {
+    companion object {
+        private val ID = Regex("[0-9a-f]{16}")
+
+        fun of(m: JsonObject): WifiAp? = WifiAp(
+            id = m.raw("id")?.takeIf(ID::matches) ?: return null,
+            name = m.text("name", 80).orEmpty(),
+            channel = m.integer("channel", 0L..253L)?.toInt() ?: 0,
+            rssi = m.integer("rssi", -150L..0L)?.toInt() ?: 0,
+            clients = m.integer("clients", 0L..1000L)?.toInt() ?: 0,
+            secure = m.flag("secure"),
+            handshake = m.flag("handshake"),
+        )
+    }
+}
+
+data class WifiScan(
+    val available: Boolean = false,
+    val running: Boolean = false,
+    val channels: List<Int> = emptyList(),
+    val aps: List<WifiAp> = emptyList(),
+) {
+    companion object {
+        fun of(m: JsonObject) = WifiScan(
+            available = m.flag("available"),
+            running = m.flag("running"),
+            channels = m.ints("channels", 64, 1..253),
+            aps = m.objects("aps", 64).mapNotNull(WifiAp::of).distinctBy(WifiAp::id),
+        )
     }
 }
 

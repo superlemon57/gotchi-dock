@@ -269,8 +269,6 @@
     <string name="rogue_need_plugin">Install the plugin on the Pi to use this page.</string>
     <string name="rogue_waiting">Checking the Pi’s Wi-Fi toolkit</string>
     <string name="rogue_unavailable">bettercap’s API is not answering on the Pi. Lab actions are unavailable.</string>
-    <string name="rogue_lab">Lab only. Every action transmits Wi-Fi frames. Use only on networks you own or are authorized to test.</string>
-    <string name="rogue_beacon">Cloned beacons</string>
     <string name="rogue_active">Broadcasting %1$s</string>
     <string name="rogue_current">the selected capture</string>
     <string name="rogue_idle">No beacon is broadcasting</string>
@@ -278,7 +276,6 @@
     <string name="rogue_start_question">Start the Rogue AP?</string>
     <string name="rogue_start_detail">The Pi broadcasts beacons with this capture’s network name, BSSID and channel until you stop it or disconnect.</string>
     <string name="rogue_stop">Stop the beacon</string>
-    <string name="rogue_attacks">Other lab actions</string>
     <string name="rogue_deauth">Deauthenticate clients</string>
     <string name="rogue_assoc">Send association</string>
     <string name="rogue_deauth_question">Send deauthentication frames?</string>
@@ -294,4 +291,33 @@
     <string name="rogue_error_busy">Wait a moment or stop the Rogue AP first.</string>
     <string name="rogue_error_failed">The Pi could not complete the request.</string>
     <string name="rogue_error_not_found">This capture is no longer on the Pi.</string>
+    <string name="rogue_encrypted">WPA2 beacon</string>
+    <!-- Evil twin: clone the beacon and also run a DNS-spoof captive portal. -->
+    <string name="rogue_portal">Captive portal</string>
+    <string name="rogue_twin_active">Evil twin %1$s</string>
+    <string name="rogue_portal_up">Portal and DNS up</string>
+    <string name="rogue_twin_question">Start the evil twin?</string>
+    <string name="rogue_twin_detail">On top of the cloned beacon, the Pi serves a captive portal and spoofs every DNS reply to it. No password is ever recovered. Lab networks only.</string>
+    <string name="rogue_error_no_portal">This bettercap has no DNS spoofer or HTTP server for a captive portal.</string>
+    <string name="rogue_target_visible">Visible</string>
+    <string name="rogue_target_absent">Not seen</string>
+    <string name="rogue_handshake_yes">Handshake</string>
+    <string name="rogue_handshake_no">No handshake</string>
+    <string name="channel_value">Channel %1$d</string>
+    <string name="rssi_value">%1$d dBm</string>
+    <string name="clients_value">Clients %1$d</string>
+    <string name="captures_tab">Handshakes</string>
+    <string name="aps_tab">APs</string>
+    <string name="hidden_ssid">Hidden</string>
+    <string name="refresh">Refresh</string>
+    <string name="wifi_scan">Scan Wi-Fi</string>
+    <string name="wifi_unavailable">Wi-Fi scan unavailable</string>
+    <string name="wifi_scanning">Scanning</string>
+    <string name="wifi_no_aps">No access point</string>
+    <string name="channel_lock">Channel lock</string>
+    <string name="channel_auto">Auto</string>
+    <string name="new_capture">New capture: %1$s</string>
+    <string name="passive_mode">Passive mode</string>
+    <string name="passive_question">Switch the Pi to passive mode?</string>
+    <string name="passive_detail">pwnagotchi restarts with deauthentication, association and advertising off.</string>
 </resources>

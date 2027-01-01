@@ -7,6 +7,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
 import java.io.InputStream
 import java.nio.ByteBuffer
@@ -129,6 +130,11 @@ fun JsonObject.flag(key: String): Boolean =
 
 fun JsonObject.objects(key: String, limit: Int): List<JsonObject> =
     (this[key] as? JsonArray)?.asSequence()?.take(limit)?.filterIsInstance<JsonObject>()?.toList().orEmpty()
+
+fun JsonObject.ints(key: String, limit: Int, range: IntRange): List<Int> =
+    (this[key] as? JsonArray)?.asSequence()?.take(limit)
+        ?.mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> !p.isString }?.intOrNull?.takeIf { n -> n in range } }
+        ?.toList().orEmpty()
 
 fun JsonObject.texts(key: String, limit: Int): List<String> =
     (this[key] as? JsonArray)?.asSequence()?.take(limit)
