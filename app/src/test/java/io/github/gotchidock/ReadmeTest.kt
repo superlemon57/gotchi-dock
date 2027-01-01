@@ -19,7 +19,11 @@ import androidx.glance.appwidget.compose
 import androidx.glance.appwidget.provideContent
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
+import io.github.gotchidock.link.Cred
+import io.github.gotchidock.link.Lease
 import io.github.gotchidock.link.Pairing
+import io.github.gotchidock.link.RogueState
+import io.github.gotchidock.link.Station
 import io.github.gotchidock.ui.FullScreen
 import io.github.gotchidock.ui.GotchiTheme
 import io.github.gotchidock.ui.Root
@@ -67,6 +71,13 @@ class ReadmeTest {
     @Test fun home() = tab("home", Tab.HOME)
     @Test fun boot() = tab("boot", Tab.HOME, Sample.booting)
     @Test fun captures() = tab("captures", Tab.CAPTURES)
+    @Test fun rogue() = tab("rogue", Tab.ROGUE, Sample.connected.copy(rogue = RogueState(
+        active = true, item = "0000000000000002", available = true, portal = true, portalAvailable = true, twin = true,
+        clients = listOf(Station("a1b2c3d4e5f6a7b8", -42, "")),
+        leases = listOf(Lease("a1b2c3d4e5f6a7b8", "10.0.0.23", "Johns-iPhone")),
+        queries = listOf("captive.apple.com", "example.com"),
+        captured = listOf(Cred(0, "10.0.0.23", "lemon@lab", "hunter2")),
+    )))
     @Test @Config(qualifiers = "+night") fun logs() = tab("logs", Tab.LOGS)
     @Test @Config(qualifiers = "w891dp-h411dp-land-night-420dpi") fun full() = shot("full") { FullScreen(Sample.connected, orange) {} }
 

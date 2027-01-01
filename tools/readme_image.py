@@ -24,7 +24,7 @@ def rounded(image, radius):
     return image
 
 
-phones = [rounded(fit(load(n), PHONE), 36) for n in ("home", "boot", "captures", "logs")]
+phones = [rounded(fit(load(n), PHONE), 36) for n in ("home", "captures", "rogue", "logs")]
 width = sum(p.width for p in phones) + GAP * (len(phones) - 1)
 full = load("full")
 full = rounded(fit(full, 600), 36)

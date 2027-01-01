@@ -4,7 +4,7 @@ An Android app for [pwnagotchi](https://github.com/jayofelony/pwnagotchi). It sh
 
 > **For authorised testing only.** This is a hobby project for use on networks you own or have permission to test. Nobody outside the project has reviewed the code.
 
-![Home screen, boot progress, captures, logs, full screen, icon and widget](docs/images/screens.png)
+![Home screen, captures, the evil twin diagnostics, logs, full screen, icon and widget](docs/images/screens.png)
 
 ## What it does
 
