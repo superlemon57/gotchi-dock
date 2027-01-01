@@ -59,11 +59,25 @@ Other pairing errors: `locked` (with `wait` in seconds), `expired`, `pairing_clo
 | `captures` | `id`, `offset`. Reply: `items` (`id`, `name`, `ext`, `size`, `time`, `gps`), `total` |
 | `capture_get` | `id`, `item`, `offset`. Reply: `data` (base64, 48 KiB at most), `size` |
 | `capture_delete` | `id`, `item` |
+| `rogue_status` | `id`. Reply: `active`, `item` (null or a capture id), `available` |
+| `rogue_start` | `id`, `item`, `confirm`: must be `true`. Reply: `active`, `item`, `available` |
+| `rogue_stop` | `id`. Reply: `active`, `item`, `available` |
+| `rogue_attack` | `id`, `item`, `action`: `deauth` or `assoc`, `confirm`: must be `true`. Reply: `active`, `item`, `available` |
 | `log_open` | `src`: `pwnagotchi`, `bettercap`, `system`; `cursor` or null |
 | `log_close` | |
 | `ping` | every 15 s; either side closes after 45 s of silence |
 
 The `boot` role accepts `log_open` (`system`), `log_close` and `ping` only. It ends when the phone reports `{"t":"bye"}`, sent once the plugin is connected.
+
+## Lab Wi-Fi actions
+
+`rogue_*` requests are refused with `ok: false` and one of these codes: `bad_request`, `not_found`, `unavailable`, `busy`, `no_ap`, `no_target`, `failed`.
+
+- `item` is always an opaque capture id; the Pi reads the capture, never a path from the phone.
+- `rogue_start` broadcasts cloned beacons through bettercap's `wifi.ap` using the capture's SSID, BSSID and channel. `rogue_stop` stops them. An unfinished beacon is also stopped when the phone's session ends.
+- `rogue_attack` sends a fixed bettercap action for the capture's BSSID: `wifi.deauth` (`deauth`, all currently seen clients of that access point) or `wifi.assoc` (`assoc`, association request, which may yield a PMKID). They require bettercap's Wi-Fi module to be running and a currently visible access point; no action is sent for a capture without a valid BSSID. Lab actions set bettercap's `wifi.deauth.open`/`acquired` and `wifi.assoc.open`/`acquired` settings in the running bettercap session; those settings stay until bettercap restarts.
+- The Pi logs only fixed action outcomes, never the network name, MAC address or position.
+- These messages transmit radio frames. They are for networks the user owns or is authorised to test.
 
 ## Changing the protocol
 

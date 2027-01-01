@@ -51,45 +51,40 @@ import io.github.gotchidock.diagnose
 import io.github.gotchidock.link.Transport
 
 @Composable
-fun Devices(live: Live, saved: Saved, actions: Actions, add: () -> Unit, diagnose: () -> Unit) {
+fun DeviceSection(live: Live, saved: Saved, actions: Actions, add: () -> Unit, diagnose: () -> Unit) {
     var removing by rememberSaveable { mutableStateOf<String?>(null) }
-    Column(
-        Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        ScreenTitle(stringResource(R.string.devices), Modifier.padding(horizontal = 24.dp))
-        saved.devices.forEach { device ->
-            val pi = live.pis[device.id]
-            Row(
-                Modifier.fillMaxWidth().selectable(device.id == saved.device?.id, role = Role.RadioButton) { actions.select(device.id) }
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                RadioButton(device.id == saved.device?.id, null, Modifier.padding(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(device.name, style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        stringResource(
-                            when (pi?.transport) {
-                                Transport.USB -> R.string.link_usb
-                                Transport.BLUETOOTH -> R.string.link_bluetooth
-                                Transport.NETWORK -> R.string.link_network
-                                null -> R.string.not_connected
-                            },
-                        ),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    if (device.plain) {
-                        Text(stringResource(if (device.pwnDroid) R.string.plain_pwndroid else R.string.plain_web), color = MaterialTheme.colorScheme.error)
-                    }
+    Heading(stringResource(R.string.devices), Modifier.padding(top = 8.dp))
+    saved.devices.forEach { device ->
+        val pi = live.pis[device.id]
+        Row(
+            Modifier.fillMaxWidth().selectable(device.id == saved.device?.id, role = Role.RadioButton) { actions.select(device.id) }
+                .padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            RadioButton(device.id == saved.device?.id, null, Modifier.padding(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(device.name, style = MaterialTheme.typography.titleMedium)
+                Text(
+                    stringResource(
+                        when (pi?.transport) {
+                            Transport.USB -> R.string.link_usb
+                            Transport.BLUETOOTH -> R.string.link_bluetooth
+                            Transport.NETWORK -> R.string.link_network
+                            null -> R.string.not_connected
+                        },
+                    ),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (device.plain) {
+                    Text(stringResource(if (device.pwnDroid) R.string.plain_pwndroid else R.string.plain_web), color = MaterialTheme.colorScheme.error)
                 }
-                IconButton({ removing = device.id }) { Glyph(R.drawable.ic_delete, stringResource(R.string.remove_device, device.name)) }
             }
+            IconButton({ removing = device.id }) { Glyph(R.drawable.ic_delete, stringResource(R.string.remove_device, device.name)) }
         }
-        FlowRow(Modifier.padding(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Button(add) { Text(stringResource(R.string.add_device)) }
-            OutlinedButton(diagnose) { Text(stringResource(R.string.find_problem)) }
-        }
+    }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Button(add) { Text(stringResource(R.string.add_device)) }
+        OutlinedButton(diagnose) { Text(stringResource(R.string.find_problem)) }
     }
     removing?.let { id ->
         Confirm(
@@ -207,7 +202,7 @@ fun report(steps: List<Step>, way: Transport, live: Live, saved: Saved, phone: S
 }
 
 @Composable
-fun SettingsScreen(saved: Saved, actions: Actions) {
+fun SettingsScreen(live: Live, saved: Saved, actions: Actions, add: () -> Unit, diagnose: () -> Unit) {
     val s = saved.settings
     Column(
         Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
@@ -215,6 +210,7 @@ fun SettingsScreen(saved: Saved, actions: Actions) {
     ) {
         Readable(spacing = 12) {
             ScreenTitle(stringResource(R.string.settings))
+            DeviceSection(live, saved, actions, add, diagnose)
             Heading(stringResource(R.string.settings_link), Modifier.padding(top = 8.dp))
             Toggle(R.string.set_link, null, s.enabled) { if (it) actions.start() else actions.stop() }
             Toggle(R.string.set_network, R.string.set_network_detail, s.network) { on -> actions.settings { it.copy(network = on) } }

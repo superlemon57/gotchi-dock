@@ -12,6 +12,8 @@ import io.github.gotchidock.link.ProtocolException
 import io.github.gotchidock.link.Srp
 import io.github.gotchidock.link.Wire
 import io.github.gotchidock.link.bytes
+import io.github.gotchidock.link.flag
+import io.github.gotchidock.link.integer
 import io.github.gotchidock.link.objects
 import io.github.gotchidock.link.plain
 import io.github.gotchidock.link.raw
@@ -155,6 +157,51 @@ class LinkTest {
             phone.pair(pi)
             until("status") { phone.of("status").isNotEmpty() }
             dialler.interrupt()
+        }
+    }
+
+    @Test
+    fun `rogue requests follow the fixed command list`() = TestPhone().use { phone ->
+        FakeGotchi(phone.port).use { pi ->
+            phone.pair(pi)
+            val session = phone.sessions.first()
+            fun reply(id: Int) = phone.of("reply").firstOrNull { it.integer("id", 0L..Int.MAX_VALUE.toLong()) == id.toLong() }
+            session.send("captures", "id" to 1, "offset" to 0)
+            until("capture list") { reply(1) != null }
+            val item = reply(1)!!.objects("items", 100).mapNotNull(Capture::of).first().id
+
+            session.send("rogue_status", "id" to 2)
+            until("status reply") { reply(2) != null }
+            val status = reply(2)!!
+            assertTrue(status.flag("ok"))
+            assertFalse(status.flag("active"))
+            assertTrue(status.flag("available"))
+
+            session.send("rogue_start", "id" to 3, "item" to item, "confirm" to false)
+            until("refusal") { reply(3) != null }
+            assertEquals("bad_request", reply(3)!!.raw("code"))
+
+            session.send("rogue_start", "id" to 4, "item" to item, "confirm" to true)
+            until("started") { reply(4) != null }
+            assertTrue(reply(4)!!.flag("ok"))
+            assertEquals(item, reply(4)!!.raw("item"))
+
+            session.send("rogue_attack", "id" to 5, "item" to item, "action" to "deauth", "confirm" to true)
+            until("busy") { reply(5) != null }
+            assertEquals("busy", reply(5)!!.raw("code"))
+
+            session.send("rogue_stop", "id" to 6)
+            until("stopped") { reply(6) != null }
+            assertTrue(reply(6)!!.flag("ok"))
+            assertFalse(reply(6)!!.flag("active"))
+
+            session.send("rogue_attack", "id" to 7, "item" to item, "action" to "assoc", "confirm" to true)
+            until("assoc sent") { reply(7) != null }
+            assertTrue(reply(7)!!.flag("ok"))
+
+            session.send("rogue_attack", "id" to 8, "item" to item, "action" to "reboot", "confirm" to true)
+            until("fixed actions") { reply(8) != null }
+            assertEquals("bad_request", reply(8)!!.raw("code"))
         }
     }
 

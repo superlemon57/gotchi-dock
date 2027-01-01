@@ -176,7 +176,7 @@
     <string name="fix_network">The app does not listen on Wi-Fi, hotspot or VPN until you turn it on.</string>
     <string name="fix_permission">Android 17 blocks connections from the Pi without this permission.</string>
     <string name="fix_plugin">Check that the gotchidock plugin is installed and enabled on the Pi, then restart pwnagotchi.</string>
-    <string name="fix_pair">No Pi is paired yet. Add it from Devices.</string>
+    <string name="fix_pair">No Pi is paired yet. Add it from Settings.</string>
     <string name="turn_on_network">Listen on the network</string>
     <string name="open_location">Open location settings</string>
     <string name="way_usb">USB cable</string>
@@ -264,4 +264,34 @@
         <item quantity="one">%d capture</item>
         <item quantity="other">%d captures</item>
     </plurals>
+    <string name="rogue">Rogue AP</string>
+    <string name="rogue_offline">Lab actions are driven from the Pi. Connect it to use this page.</string>
+    <string name="rogue_need_plugin">Install the plugin on the Pi to use this page.</string>
+    <string name="rogue_waiting">Checking the Pi’s Wi-Fi toolkit</string>
+    <string name="rogue_unavailable">bettercap’s API is not answering on the Pi. Lab actions are unavailable.</string>
+    <string name="rogue_lab">Lab only. Every action transmits Wi-Fi frames. Use only on networks you own or are authorized to test.</string>
+    <string name="rogue_beacon">Cloned beacons</string>
+    <string name="rogue_active">Broadcasting %1$s</string>
+    <string name="rogue_current">the selected capture</string>
+    <string name="rogue_idle">No beacon is broadcasting</string>
+    <string name="rogue_start">Start Rogue AP</string>
+    <string name="rogue_start_question">Start the Rogue AP?</string>
+    <string name="rogue_start_detail">The Pi broadcasts beacons with this capture’s network name, BSSID and channel until you stop it or disconnect.</string>
+    <string name="rogue_stop">Stop the beacon</string>
+    <string name="rogue_attacks">Other lab actions</string>
+    <string name="rogue_deauth">Deauthenticate clients</string>
+    <string name="rogue_assoc">Send association</string>
+    <string name="rogue_deauth_question">Send deauthentication frames?</string>
+    <string name="rogue_deauth_detail">The Pi sends deauth frames to clients of this access point that it currently sees. Connections of nearby devices will drop.</string>
+    <string name="rogue_assoc_question">Send association requests?</string>
+    <string name="rogue_assoc_detail">The Pi sends authentication and association requests to this access point. This may capture a PMKID for offline analysis.</string>
+    <string name="rogue_attack_sent">Sent</string>
+    <string name="rogue_choose">Capture to clone or target</string>
+    <string name="rogue_no_captures">No capture to clone or target yet.</string>
+    <string name="rogue_error_no_ap">This capture has no usable beacon or access point address.</string>
+    <string name="rogue_error_no_target">The Pi does not currently see this access point or its clients. Try again during a scan.</string>
+    <string name="rogue_error_unavailable">bettercap or its Wi-Fi module is unavailable on the Pi.</string>
+    <string name="rogue_error_busy">Wait a moment or stop the Rogue AP first.</string>
+    <string name="rogue_error_failed">The Pi could not complete the request.</string>
+    <string name="rogue_error_not_found">This capture is no longer on the Pi.</string>
 </resources>

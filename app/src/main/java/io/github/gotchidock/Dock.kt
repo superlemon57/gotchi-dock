@@ -28,6 +28,8 @@ import io.github.gotchidock.link.Pairing
 import io.github.gotchidock.link.PiStatus
 import io.github.gotchidock.link.PlainWeb
 import io.github.gotchidock.link.PwnDroidServer
+import io.github.gotchidock.link.RogueAttack
+import io.github.gotchidock.link.RogueState
 import io.github.gotchidock.link.Transport
 import io.github.gotchidock.link.bytes
 import io.github.gotchidock.link.flag
@@ -35,6 +37,7 @@ import io.github.gotchidock.link.hex
 import io.github.gotchidock.link.integer
 import io.github.gotchidock.link.objects
 import io.github.gotchidock.link.raw
+import io.github.gotchidock.link.text
 import io.github.gotchidock.link.unhex
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -89,6 +92,7 @@ data class Live(
     val capturesTotal: Int = 0,
     val logs: List<LogLine> = emptyList(),
     val newCapture: Int = 0,
+    val rogue: RogueState? = null,
 )
 
 /** The link, the position and everything received. One instance, alive while [DockService] runs. */
@@ -275,7 +279,10 @@ class Dock(private val context: Context, val store: Store) {
                 return
             }
             if (!sessions.remove(id, session)) return
-            _live.update { it.copy(pis = it.pis - id, last = it.last + listOfNotNull(it.pis[id]?.let { p -> id to p })) }
+            _live.update {
+                val gone = it.copy(pis = it.pis - id, last = it.last + listOfNotNull(it.pis[id]?.let { p -> id to p }))
+                if (id == store.saved.value.device?.id) gone.copy(rogue = null) else gone
+            }
             requests.values.filter { it.session === session }.forEach { it.answer.cancel() }
             if (startAfterReboot) {
                 startAfterReboot = false
@@ -327,15 +334,19 @@ class Dock(private val context: Context, val store: Store) {
 
     fun select(id: String) {
         store.update { it.copy(current = id) }
-        _live.update { it.copy(captures = null, capturesTotal = 0, logs = emptyList()) }
+        _live.update { it.copy(captures = null, capturesTotal = 0, logs = emptyList(), rogue = null) }
         buffers.clear()
     }
 
     /** The token hash goes first: from then on the Pi is a stranger. */
     fun remove(id: String) {
+        val wasCurrent = store.saved.value.device?.id == id
         store.update { s -> s.copy(devices = s.devices.filter { it.id != id }, current = s.current.takeIf { it != id }) }
         server?.disconnect(id)
-        _live.update { it.copy(pis = it.pis - id, last = it.last - id, captures = null, logs = emptyList()) }
+        _live.update {
+            val gone = it.copy(pis = it.pis - id, last = it.last - id, captures = null, logs = emptyList())
+            if (wasCurrent) gone.copy(rogue = null) else gone
+        }
     }
 
     private suspend fun dialLoop(dock: DockServer) {
@@ -360,20 +371,52 @@ class Dock(private val context: Context, val store: Store) {
 
     // ---- requests
 
-    private suspend fun request(type: String, vararg fields: Pair<String, Any?>): JsonObject? {
+    private suspend fun requestAnswer(type: String, vararg fields: Pair<String, Any?>): JsonObject? {
         val session = sessions[store.saved.value.device?.id] ?: return null
         val id = requestIds.incrementAndGet()
         val answer = CompletableDeferred<JsonObject>()
         requests[id] = Request(session, answer)
         return try {
             session.send(type, "id" to id, *fields)
-            withTimeoutOrNull(20_000) { answer.await() }?.takeIf { it.flag("ok") }
+            withTimeoutOrNull(20_000) { answer.await() }
         } catch (e: kotlinx.coroutines.CancellationException) {
             if (!answer.isCancelled) throw e
             null
         } finally {
             requests.remove(id)
         }
+    }
+
+    private suspend fun request(type: String, vararg fields: Pair<String, Any?>): JsonObject? =
+        requestAnswer(type, *fields)?.takeIf { it.flag("ok") }
+
+    private fun failed(answer: JsonObject?): String? =
+        if (answer == null) "failed" else if (answer.flag("ok")) null else answer.text("code", 40) ?: "failed"
+
+    suspend fun refreshRogue() {
+        val answer = requestAnswer("rogue_status")
+        _live.update { it.copy(rogue = answer?.takeIf { reply -> reply.flag("ok") }?.let(RogueState::of)) }
+    }
+
+    suspend fun startRogue(capture: Capture): String? {
+        val answer = requestAnswer("rogue_start", "item" to capture.id, "confirm" to true)
+        failed(answer)?.let { return it }
+        _live.update { it.copy(rogue = RogueState.of(answer!!)) }
+        return null
+    }
+
+    suspend fun stopRogue(): String? {
+        val answer = requestAnswer("rogue_stop")
+        failed(answer)?.let { return it }
+        _live.update { it.copy(rogue = RogueState.of(answer!!)) }
+        return null
+    }
+
+    suspend fun attackRogue(capture: Capture, action: RogueAttack): String? {
+        val answer = requestAnswer("rogue_attack", "item" to capture.id, "action" to action.code, "confirm" to true)
+        failed(answer)?.let { return it }
+        _live.update { it.copy(rogue = RogueState.of(answer!!)) }
+        return null
     }
 
     suspend fun command(name: String): Boolean = withContext(Dispatchers.IO) {

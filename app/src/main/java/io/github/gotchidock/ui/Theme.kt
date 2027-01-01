@@ -12,6 +12,7 @@ import io.github.gotchidock.Dock
 import io.github.gotchidock.Facts
 import io.github.gotchidock.Settings
 import io.github.gotchidock.link.Capture
+import io.github.gotchidock.link.RogueAttack
 import io.github.gotchidock.link.Transport
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -57,6 +58,10 @@ class Actions(
     val loadCaptures: suspend (Boolean) -> Unit = {},
     val exportCapture: (Capture, String) -> Unit = { _, _ -> },
     val deleteCapture: (Capture) -> Unit = {},
+    val refreshRogue: suspend () -> Unit = {},
+    val startRogue: suspend (Capture) -> String? = { null },
+    val stopRogue: suspend () -> String? = { null },
+    val attackRogue: suspend (Capture, RogueAttack) -> String? = { _, _ -> null },
     val facts: (Transport) -> Facts = { Facts(it) },
     val phone: () -> String = { "" },
 )

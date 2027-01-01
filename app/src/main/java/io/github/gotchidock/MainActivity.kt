@@ -187,6 +187,10 @@ class MainActivity : ComponentActivity() {
         loadCaptures = { more -> dock.loadCaptures(more) },
         exportCapture = { c: Capture, name -> save(name) { dock.saveCapture(c, it) } },
         deleteCapture = { c -> lifecycleScope.launch { if (!dock.deleteCapture(c)) toast(R.string.delete_failed) } },
+        refreshRogue = { dock.refreshRogue() },
+        startRogue = { c -> dock.startRogue(c) },
+        stopRogue = { dock.stopRogue() },
+        attackRogue = { c, action -> dock.attackRogue(c, action) },
         facts = { dock.facts(it) },
         phone = { "${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE} (${Build.VERSION.SDK_INT})" },
     )

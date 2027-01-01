@@ -23,6 +23,7 @@ import io.github.gotchidock.link.Capture
 import io.github.gotchidock.link.Fix
 import io.github.gotchidock.link.Pairing
 import io.github.gotchidock.link.PiStatus
+import io.github.gotchidock.link.RogueState
 import io.github.gotchidock.link.Transport
 import io.github.gotchidock.ui.Actions
 import io.github.gotchidock.ui.Diagnosis
@@ -145,7 +146,46 @@ class ScreensTest {
 
     @Test fun logs() = show("logs") { Root(connected, Sample.saved, Pairing.Closed, Sample.actions, Tab.LOGS) }
     @Test fun logsDark() = show("logs-dark", "night") { Root(connected, Sample.saved, Pairing.Closed, Sample.actions, Tab.LOGS) }
-    @Test fun devices() = show("devices") { Root(connected, Sample.twoDevices, Pairing.Closed, Sample.actions, Tab.DEVICES) }
+    @Test fun settingsDevices() {
+        show("settings-devices") { Root(connected, Sample.twoDevices, Pairing.Closed, Sample.actions, Tab.SETTINGS) }
+        rule.onNodeWithText("192.0.2.7").assertIsDisplayed()
+        rule.onNodeWithText("Add a device").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test fun rogue() {
+        var started = ""
+        show("rogue") {
+            Root(
+                connected.copy(rogue = RogueState(false, null, true)),
+                Sample.saved,
+                Pairing.Closed,
+                Actions(startRogue = { started = it.id; null }),
+                Tab.ROGUE,
+            )
+        }
+        rule.onNodeWithText("Lab only.", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("TestLab").performClick()
+        rule.onNodeWithText("Start Rogue AP").performClick()
+        rule.onNodeWithText("Start the Rogue AP?").assertIsDisplayed()
+        assertEquals("", started)
+        rule.onNodeWithText("Start the Rogue AP?").assertIsDisplayed()
+    }
+
+    @Test fun rogueActive() {
+        show("rogue-active") {
+            Root(
+                connected.copy(rogue = RogueState(true, "0000000000000002", true)),
+                Sample.saved, Pairing.Closed, Sample.actions, Tab.ROGUE,
+            )
+        }
+        rule.onNodeWithText("Broadcasting TestLab").assertIsDisplayed()
+        rule.onNodeWithText("Stop the beacon").assertIsDisplayed()
+    }
+
+    @Test fun rogueFrench() = show("rogue-fr", "fr") {
+        Root(connected.copy(rogue = RogueState(false, null, true)), Sample.saved, Pairing.Closed, Sample.actions, Tab.ROGUE)
+    }
+
     @Test fun settings() = show("settings") { Root(connected, Sample.saved, Pairing.Closed, Sample.actions, Tab.SETTINGS) }
     @Test fun theme() {
         var s = Settings()

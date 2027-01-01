@@ -27,7 +27,7 @@ enum class Tab(val label: Int, val icon: Int) {
     HOME(R.string.home, R.drawable.ic_face),
     CAPTURES(R.string.captures, R.drawable.ic_wifi),
     LOGS(R.string.logs, R.drawable.ic_logs),
-    DEVICES(R.string.devices, R.drawable.ic_chip),
+    ROGUE(R.string.rogue, R.drawable.ic_rogue),
     SETTINGS(R.string.settings, R.drawable.ic_tune),
 }
 
@@ -68,8 +68,8 @@ fun Root(live: Live, saved: Saved, pairing: Pairing, actions: Actions, startTab:
                             Tab.HOME -> Home(live, saved, actions, diagnose) { over = Over.FACE }
                             Tab.CAPTURES -> Captures(live, saved, actions)
                             Tab.LOGS -> Logs(live, saved, actions)
-                            Tab.DEVICES -> Devices(live, saved, actions, add = { over = Over.SETUP }, diagnose = diagnose)
-                            Tab.SETTINGS -> SettingsScreen(saved, actions)
+                            Tab.ROGUE -> Rogue(live, saved, actions)
+                            Tab.SETTINGS -> SettingsScreen(live, saved, actions, add = { over = Over.SETUP }, diagnose = diagnose)
                         }
                     }
                 }

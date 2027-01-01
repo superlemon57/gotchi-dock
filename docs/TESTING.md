@@ -6,6 +6,7 @@
 |---|---|
 | JVM and Python, on a computer | Pairing, reconnection, position written next to a capture, commands, captures, log resume and boot progress, between the app's real network code and the plugin's real code |
 | Same | Attacks: wrong code, lock, relay with another certificate, malformed and oversized messages, slow and silent connections, 50 000 mutated messages, revoked device |
+| Same, with a fake bettercap | Rogue AP protocol, capture metadata parsing, command quoting, beacon start and restore, deauth and assoc errors |
 | Robolectric, on a computer | Every main screen and the widget, drawn in light, dark, French, large font, folding and tablet sizes |
 | Android emulator, on every push | The shrunk APK installs and opens on Android 12, 16 and 17 |
 | Pixel phone and Raspberry Pi Zero W | Detection and tethering over USB, pairing, face, position, full screen, themes and widget, with version 0.1.3. Bluetooth, network links and GrapheneOS have no recorded result |
@@ -21,6 +22,8 @@ These come from documentation or from reading source code. The checklist below s
 5. A foreground service can update the widget every 10 seconds without being throttled.
 6. The Pi's kernel stall described in raspberrypi/linux#7829 is cured by turning tethering off and on.
 7. Boot progress reaches the phone early enough to be useful. It depends on when `usb0` gets its address.
+
+The Rogue AP lab actions have only run against a fake bettercap. Beacon cloning, deauth, association and PMKID capture on real hardware have no recorded result.
 
 ## Checklist with a Pi
 

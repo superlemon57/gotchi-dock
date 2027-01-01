@@ -9,8 +9,10 @@ import io.github.gotchidock.link.LogBatch
 import io.github.gotchidock.link.NmeaServer
 import io.github.gotchidock.link.PlainWeb
 import io.github.gotchidock.link.PwnDroidServer
+import io.github.gotchidock.link.RogueState
 import io.github.gotchidock.link.Role
 import io.github.gotchidock.link.Transport
+import io.github.gotchidock.link.Wire
 import io.github.gotchidock.ui.fileName
 import io.github.gotchidock.ui.mercator
 import org.junit.Assert.assertEquals
@@ -33,6 +35,14 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 
 class LogicTest {
+    @Test fun `rogue state ignores malformed fields`() {
+        fun state(json: String) = RogueState.of(Wire.decode(json.toByteArray()))
+        assertEquals(RogueState(true, "0000000000000001", true), state("""{"t":"r","active":true,"item":"0000000000000001","available":true}"""))
+        assertEquals(RogueState(false, null, true), state("""{"t":"r","active":false,"item":"0000000000000001","available":true}"""))
+        assertEquals(RogueState(true, null, false), state("""{"t":"r","active":true,"item":"../../etc/passwd","available":"true"}"""))
+        assertEquals(RogueState(true, null, false), state("""{"t":"r","active":true,"item":"000000000000000A"}"""))
+    }
+
     @Test fun `listens on tethers, never on mobile data or unknown interfaces`() {
         assertEquals(Transport.USB, LocalLinks.classify("eth0", Role.SHARED_OR_UNKNOWN))
         assertEquals(Transport.USB, LocalLinks.classify("usb0", Role.SHARED_OR_UNKNOWN))

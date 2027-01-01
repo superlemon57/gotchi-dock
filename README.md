@@ -16,6 +16,7 @@ Use pwnagotchi only on networks you own or are authorised to test.
 - Shows the Pi's screen full screen in landscape, and keeps the phone awake meanwhile.
 - Shows the face on the home screen in a resizable widget.
 - Finds what is wrong when the link fails, one step at a time.
+- A lab-only Rogue AP page, driven from the Pi's bettercap API: cloned beacons, deauthentication and association requests for captures the Pi already has. Every action asks first and is for networks you own or are authorised to test.
 
 It has no account, ads, telemetry, WebView or Google services. Its only native library is the small one that comes with Compose. The optional map downloads tiles from OpenStreetMap; it is off by default because the tile server then sees the area you look at.
 
@@ -33,7 +34,7 @@ SHA-256 of the signing certificate:
 
 Check it with:
 
-    apksigner verify --print-certs gotchi-dock-v0.1.3.apk
+    apksigner verify --print-certs gotchi-dock-v0.2.0.apk
 
 ## Install the plugin
 
@@ -61,6 +62,8 @@ Boot progress before pwnagotchi runs needs a small service. Pair first, then:
     sudo python3 /etc/pwnagotchi/custom-plugins/gotchidock.py install-boot
 
 `remove-boot` removes it.
+
+The Rogue AP page needs bettercap's local REST API (`api.rest`) with its credentials configured in `[bettercap]` (`hostname`, `port`, `username`, `password`; pwnagotchi's defaults are `localhost:8081` and `pwnagotchi`/`pwnagotchi`). The Pi's bettercap Wi-Fi module must be running to clone a beacon or send a lab action; pwnagotchi's automatic channel hopping can interrupt a clone, so use a static channel/mode for lab work. No radio test is automated.
 
 ## Connect
 

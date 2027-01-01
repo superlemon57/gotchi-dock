@@ -115,7 +115,7 @@ fun Captures(live: Live, saved: Saved, actions: Actions) {
 }
 
 /** File names are `<network>_<12 hex digits>`. */
-private fun Capture.title() = name.replace(Regex("_[0-9a-fA-F]{12}$"), "").ifEmpty { name }
+fun Capture.title() = name.replace(Regex("_[0-9a-fA-F]{12}$"), "").ifEmpty { name }
 
 private fun Capture.station() = Regex("_([0-9a-fA-F]{12})$").find(name)?.groupValues?.get(1)?.chunked(2)?.joinToString(":")
 

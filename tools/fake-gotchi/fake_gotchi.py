@@ -12,6 +12,7 @@ import itertools
 import logging
 import os
 import random
+import re
 import secrets
 import shutil
 import socket
@@ -30,10 +31,48 @@ MOODS = {"awake": "(◕‿‿◕)", "happy": "(•‿‿•)", "excited": "(ᵔ�
 NAMES = ["ExampleNet", "TestLab", "Guest 5G", "Café <b>x</b>", "\u202eoverride", "x" * 32]
 
 
+class FakeRogue:
+    """The protocol without a radio: no bettercap is contacted."""
+
+    def __init__(self, captures):
+        self.captures = captures
+        self.active, self.item = False, None
+
+    def status(self):
+        return {"active": self.active, "item": self.item, "available": True}
+
+    def _capture(self, item, confirm):
+        if confirm is not True or not isinstance(item, str) or not re.fullmatch(r"[0-9a-f]{16}", item):
+            raise g.RogueError("bad_request")
+        if item not in self.captures.scan():
+            raise g.RogueError("not_found")
+        if self.active:
+            raise g.RogueError("busy")
+
+    def start(self, item, confirm=False):
+        self._capture(item, confirm)
+        self.active, self.item = True, item
+        return self.status()
+
+    def attack(self, item, action, confirm=False):
+        self._capture(item, confirm)
+        if action not in ("deauth", "assoc"):
+            raise g.RogueError("bad_request")
+        return self.status()
+
+    def stop(self):
+        self.active, self.item = False, None
+        return self.status()
+
+    def released(self):
+        self.active, self.item = False, None
+
+
 class FakeSource(g.DeviceSource):
     def __init__(self, folder, args):
         self.args, self.folder = args, folder
         super().__init__(os.path.join(folder, "handshakes"), os.path.join(folder, "face.png"))
+        self.rogue = FakeRogue(self.captures)
         os.makedirs(self.captures.folder)
         self.LOGS = {"pwnagotchi": os.path.join(folder, "pwnagotchi.log"),
                      "bettercap": os.path.join(folder, "bettercap.log")}

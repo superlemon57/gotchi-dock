@@ -1,8 +1,11 @@
+import base64
 import hashlib
+import http.server
 import json
 import os
 import shutil
 import socket
+import struct
 import tempfile
 import threading
 import time
@@ -15,6 +18,50 @@ PNG = bytes.fromhex("89504e470d0a1a0a") + b"\0" * 64
 
 def hexint(s):
     return int("".join(s.split()), 16)
+
+
+def beacon_pcapng(ssid=b"TestLab", channel=6, bssid=bytes.fromhex("001122334455")):
+    """One beacon in a pcapng file, with no radio metadata."""
+    header = bytearray(24)
+    header[0] = 0x80
+    header[4:10] = b"\xff" * 6
+    header[10:16] = bssid
+    header[16:22] = bssid
+    fixed = b"\x00" * 8 + struct.pack("<HH", 100, 0x0401)
+    tags = bytes((0, len(ssid))) + ssid + bytes((3, 1, channel))
+    pkt = bytes(header) + fixed + tags
+    pad = (-len(pkt)) % 4
+    epb_len = 32 + len(pkt) + pad
+    shb = struct.pack("<IIIHHqI", 0x0a0d0d0a, 28, 0x1a2b3c4d, 1, 0, -1, 28)
+    idb = struct.pack("<IIHHII", 1, 20, 105, 0, 65535, 20)
+    epb = struct.pack("<IIIIIII", 6, epb_len, 0, 0, 0, len(pkt), len(pkt)) + pkt + b"\0" * pad + struct.pack("<I", epb_len)
+    return shb + idb + epb
+
+
+class FakeBettercap:
+    def __init__(self, running=True, channels=(1, 6, 11), fail=None, reason="command"):
+        self.running, self.channels = running, list(channels)
+        self.fail, self.reason = fail, reason
+        self.commands = []
+        self.unreachable = False
+
+    def modules(self, timeout=2):
+        if self.unreachable:
+            raise g.BettercapError("down")
+        return [{"name": "wifi", "running": self.running, "state": {"channels": list(self.channels)}}]
+
+    def run(self, command, timeout=4):
+        self.commands.append(command)
+        if self.fail is not None and (self.fail is True or (callable(self.fail) and self.fail(command))):
+            raise g.BettercapError(self.reason)
+        if command == "wifi.recon on":
+            self.running = True
+        elif command == "wifi.recon off":
+            self.running = False
+        elif command.startswith("wifi.recon.channel "):
+            value = command.split(" ", 1)[1]
+            self.channels = [] if value == "clear" else [int(x) for x in value.split(",")]
+        return {"success": True}
 
 
 class ScreenPosition(unittest.TestCase):
@@ -283,6 +330,49 @@ class LinkTest(unittest.TestCase):
         self.assertTrue(p.until("reply")["ok"])
         self.assertEqual(self.dev.ran, ["reboot"])
 
+    def test_rogue_protocol(self):
+        p = self.connect()
+        name = "TestLab_001122334455.pcapng"
+        with open(os.path.join(self.dev.captures.folder, name), "wb") as fp:
+            fp.write(beacon_pcapng())
+        bettercap = FakeBettercap()
+        now = [0.0]
+        self.dev.rogue = g.RogueController(self.dev.captures, bettercap, clock=lambda: now[0])
+        item = g.Captures.ident(name)
+        p.send(t="rogue_status", id=10)
+        self.assertEqual(p.until("reply"), {"t": "reply", "id": 10, "ok": True, "active": False,
+                                            "item": None, "available": True})
+        p.send(t="rogue_start", id=11, item=item, confirm=False)
+        self.assertEqual(p.until("reply")["code"], "bad_request")
+        p.send(t="rogue_start", id=12, item=item, confirm=True)
+        started = p.until("reply")
+        self.assertEqual((started["ok"], started["active"], started["item"]), (True, True, item))
+        self.assertEqual(bettercap.commands[-6:], [
+            "wifi.recon.channel 6", 'set wifi.ap.ssid "TestLab"', "set wifi.ap.bssid 00:11:22:33:44:55",
+            "set wifi.ap.channel 6", "set wifi.ap.encryption false", "wifi.ap",
+        ])
+        p.send(t="rogue_attack", id=13, item=item, action="deauth", confirm=True)
+        self.assertEqual(p.until("reply")["code"], "busy")
+        p.send(t="rogue_stop", id=14)
+        stopped = p.until("reply")
+        self.assertEqual((stopped["ok"], stopped["active"], stopped["item"]), (True, False, None))
+        now[0] = 1.0
+        p.send(t="rogue_attack", id=15, item=item, action="deauth", confirm=True)
+        self.assertTrue(p.until("reply")["ok"])
+        self.assertEqual(bettercap.commands[-3:], [
+            "set wifi.deauth.open true", "set wifi.deauth.acquired true", "wifi.deauth 00:11:22:33:44:55",
+        ])
+        for bad in ("reboot", "wifi.deauth ff:ff:ff:ff:ff:ff", None, ["deauth"]):
+            p.send(t="rogue_attack", id=16, item=item, action=bad, confirm=True)
+            self.assertEqual(p.until("reply")["code"], "bad_request")
+        p.send(t="rogue_start", id=17, item="../../etc/passwd", confirm=True)
+        self.assertEqual(p.until("reply")["code"], "bad_request")
+        now[0] = 2.0
+        p.send(t="rogue_start", id=18, item=item, confirm=True)
+        self.assertTrue(p.until("reply")["ok"])
+        self.link.close()
+        self.wait(lambda: "wifi.recon off" in bettercap.commands)
+
     def test_hostile_lines_close_the_session(self):
         for bad in (b"[" * 5000 + b"\n", b'{"t":1}\n', b"\xff\xfe\n", b"x" * 40000,
                     b'{"t":"gps","lat":NaN}\n'):
@@ -319,6 +409,196 @@ class LinkTest(unittest.TestCase):
         while not test():
             assert time.monotonic() < end, "timed out"
             time.sleep(0.02)
+
+
+class Rogue(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.dir)
+        self.folder = os.path.join(self.dir, "handshakes")
+        os.mkdir(self.folder)
+        self.captures = g.Captures(self.folder)
+        self.name = "TestLab_001122334455.pcapng"
+        self.item = g.Captures.ident(self.name)
+
+    def capture(self, name=None, data=None):
+        with open(os.path.join(self.folder, name or self.name), "wb") as fp:
+            fp.write(beacon_pcapng() if data is None else data)
+
+    def test_quoting_and_capture_metadata(self):
+        self.assertEqual(g.rogue_value("TestLab"), '"TestLab"')
+        self.assertEqual(g.rogue_value('a "b'), '\'a "b\'')
+        self.assertEqual(g.rogue_value("a'b"), '"a\'b"')
+        for bad in ('', 'a"b\'c', ' x', 'x ', 'x\ny', 'x' * 33, '<empty>', None, 3, '""', "''"):
+            self.assertIsNone(g.rogue_value(bad), bad)
+        data = beacon_pcapng(ssid=b"TestLab", channel=11)
+        self.assertEqual(g.rogue_ap_info(self.name, data),
+                         {"ssid": "TestLab", "bssid": "00:11:22:33:44:55", "channel": 11})
+        self.assertIsNone(g.rogue_ap_info("x_001122334455.pcapng", os.urandom(4096)))
+        for bad in ("000000000000", "ffffffffffff", "011122334455", "nothex"):
+            self.assertFalse(g.valid_bssid_hex(bad))
+        self.assertTrue(g.valid_bssid_hex("001122334455"))
+
+    def test_beacon_commands_and_restore(self):
+        self.capture()
+        bc = FakeBettercap(channels=(1, 6, 11))
+        rogue = g.RogueController(self.captures, bc)
+        self.assertEqual(rogue.status(), {"active": False, "item": None, "available": True})
+        with self.assertRaises(g.RogueError) as e:
+            rogue.start(self.item, False)
+        self.assertEqual(e.exception.code, "bad_request")
+        started = rogue.start(self.item, True)
+        self.assertEqual(started, {"active": True, "item": self.item, "available": True})
+        self.assertEqual(bc.commands, [
+            "wifi.recon.channel 6", 'set wifi.ap.ssid "TestLab"', "set wifi.ap.bssid 00:11:22:33:44:55",
+            "set wifi.ap.channel 6", "set wifi.ap.encryption false", "wifi.ap",
+        ])
+        self.assertEqual(rogue.status(), {"active": True, "item": self.item, "available": True})
+        with self.assertRaises(g.RogueError) as e:
+            rogue.start(self.item, True)
+        self.assertEqual(e.exception.code, "busy")
+        stopped = rogue.stop()
+        self.assertEqual(stopped, {"active": False, "item": None, "available": True})
+        self.assertEqual(bc.commands[-3:], ["wifi.recon.channel 1,6,11", "wifi.recon off", "wifi.recon on"])
+        self.assertEqual(rogue.status(), {"active": False, "item": None, "available": True})
+
+    def test_starts_and_stops_wifi_when_it_was_off(self):
+        self.capture()
+        bc = FakeBettercap(running=False)
+        rogue = g.RogueController(self.captures, bc)
+        rogue.start(self.item, True)
+        self.assertEqual(bc.commands[0], "wifi.recon on")
+        rogue.stop()
+        self.assertEqual(bc.commands[-2:], ["wifi.recon.channel 1,6,11", "wifi.recon off"])
+        self.assertFalse(bc.running)
+
+    def test_errors_rollback_and_availability(self):
+        self.capture()
+        self.capture("other_001122334455.pcapng", os.urandom(3000))
+        other = g.Captures.ident("other_001122334455.pcapng")
+        bc = FakeBettercap(fail=lambda command: command == "wifi.ap")
+        now = [0.0]
+        rogue = g.RogueController(self.captures, bc, clock=lambda: now[0])
+        with self.assertRaises(g.RogueError) as e:
+            rogue.start(other, True)
+        self.assertEqual(e.exception.code, "no_ap")
+        with self.assertRaises(g.RogueError) as e:
+            rogue.start("0000000000000000", True)
+        self.assertEqual(e.exception.code, "not_found")
+        now[0] = 1.0
+        with self.assertRaises(g.RogueError) as e:
+            rogue.start(self.item, True)
+        self.assertEqual(e.exception.code, "failed")
+        self.assertIn("wifi.recon off", bc.commands)
+        self.assertEqual(rogue.status()["active"], False)
+        now[0] = 2.0
+        bc.unreachable = True
+        self.assertEqual(rogue.status()["available"], False)
+        no_bc = g.RogueController(self.captures, None)
+        with self.assertRaises(g.RogueError) as e:
+            no_bc.start(self.item, True)
+        self.assertEqual(e.exception.code, "unavailable")
+
+    def test_attack_and_release(self):
+        self.capture()
+        bc = FakeBettercap()
+        now = [0.0]
+        rogue = g.RogueController(self.captures, bc, clock=lambda: now[0])
+        with self.assertRaises(g.RogueError) as e:
+            rogue.attack(self.item, "reboot", True)
+        self.assertEqual(e.exception.code, "bad_request")
+        with self.assertRaises(g.RogueError) as e:
+            rogue.attack(self.item, "deauth", False)
+        self.assertEqual(e.exception.code, "bad_request")
+        self.assertEqual(rogue.attack(self.item, "deauth", True)["active"], False)
+        self.assertEqual(bc.commands[-1], "wifi.deauth 00:11:22:33:44:55")
+        with self.assertRaises(g.RogueError) as e:
+            rogue.attack(self.item, "assoc", True)
+        self.assertEqual(e.exception.code, "busy")
+        now[0] = 1.0
+        rogue.attack(self.item, "assoc", True)
+        self.assertEqual(bc.commands[-1], "wifi.assoc 00:11:22:33:44:55")
+        now[0] = 2.0
+        bc.running = False
+        with self.assertRaises(g.RogueError) as e:
+            rogue.attack(self.item, "deauth", True)
+        self.assertEqual(e.exception.code, "unavailable")
+        bc.running = True
+        now[0] = 3.0
+        rogue.start(self.item, True)
+        with self.assertRaises(g.RogueError) as e:
+            rogue.attack(self.item, "deauth", True)
+        self.assertEqual(e.exception.code, "busy")
+        rogue.released()
+        self.assertIn("wifi.recon off", bc.commands)
+
+    def test_bettercap_http_contract(self):
+        seen = []
+        auth = "Basic " + base64.b64encode(b"pwnagotchi:secret").decode()
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def reply(self, status, body, kind="application/json"):
+                self.send_response(status)
+                self.send_header("Content-Type", kind)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def do_GET(self):
+                if self.headers.get("Authorization") != auth:
+                    return self.reply(401, b"no")
+                seen.append(("GET", self.path, None))
+                self.reply(200, json.dumps([{"name": "wifi", "running": True,
+                                             "state": {"channels": [1, 6]}}]).encode())
+
+            def do_POST(self):
+                if self.headers.get("Authorization") != auth:
+                    return self.reply(401, b"no")
+                size = int(self.headers.get("Content-Length") or 0)
+                payload = self.rfile.read(size)
+                seen.append(("POST", self.path, payload))
+                if json.loads(payload).get("cmd") == "bad":
+                    return self.reply(400, b"unknown command", "text/plain")
+                self.reply(200, b'{"success":true}')
+
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        bc = g.Bettercap(host="127.0.0.1", port=server.server_address[1], username="pwnagotchi", password="secret")
+        self.assertEqual(bc.modules()[0]["name"], "wifi")
+        self.assertTrue(bc.run("wifi.ap")["success"])
+        self.assertEqual(seen, [("GET", "/api/session/modules", None), ("POST", "/api/session", b'{"cmd":"wifi.ap"}')])
+        with self.assertRaises(g.BettercapError) as e:
+            bc.run("bad")
+        self.assertEqual(e.exception.reason, "command")
+        wrong = g.Bettercap(host="127.0.0.1", port=server.server_address[1], username="x", password="y")
+        with self.assertRaises(g.BettercapError) as e:
+            wrong.modules()
+        self.assertEqual(e.exception.reason, "status")
+
+    def test_attack_target_errors(self):
+        self.capture("no_suffix.pcapng", os.urandom(2000))
+        no_suffix = g.Captures.ident("no_suffix.pcapng")
+        bc = FakeBettercap(fail=lambda command: command.startswith("wifi.deauth"), reason="command")
+        now = [0.0]
+        rogue = g.RogueController(self.captures, bc, clock=lambda: now[0])
+        with self.assertRaises(g.RogueError) as e:
+            rogue.attack(no_suffix, "deauth", True)
+        self.assertEqual(e.exception.code, "no_target")
+        self.capture()
+        now[0] = 1.0
+        with self.assertRaises(g.RogueError) as e:
+            rogue.attack(self.item, "deauth", True)
+        self.assertEqual(e.exception.code, "no_target")
+        bc.fail, bc.reason = True, "status"
+        now[0] = 2.0
+        with self.assertRaises(g.RogueError) as e:
+            rogue.attack(self.item, "deauth", True)
+        self.assertEqual(e.exception.code, "failed")
 
 
 class Units(unittest.TestCase):

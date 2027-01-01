@@ -67,6 +67,23 @@ data class Capture(
     }
 }
 
+enum class RogueAttack(val code: String) { DEAUTH("deauth"), ASSOC("assoc") }
+
+data class RogueState(val active: Boolean = false, val item: String? = null, val available: Boolean = false) {
+    companion object {
+        private val ID = Regex("[0-9a-f]{16}")
+
+        fun of(m: JsonObject): RogueState {
+            val active = m.flag("active")
+            return RogueState(
+                active = active,
+                item = m.raw("item")?.takeIf(ID::matches)?.takeIf { active },
+                available = m.flag("available"),
+            )
+        }
+    }
+}
+
 enum class BootPhase { SERVICES, FAILED, READY }
 
 data class BootProgress(

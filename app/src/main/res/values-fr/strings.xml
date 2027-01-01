@@ -176,7 +176,7 @@
     <string name="fix_network">L’appli n’écoute sur le Wi-Fi, le point d’accès ou le VPN que si vous l’activez.</string>
     <string name="fix_permission">Android 17 bloque les connexions du Pi sans cette autorisation.</string>
     <string name="fix_plugin">Vérifiez que le plugin gotchidock est installé et activé sur le Pi, puis redémarrez pwnagotchi.</string>
-    <string name="fix_pair">Aucun Pi n’est appairé. Ajoutez-le depuis Appareils.</string>
+    <string name="fix_pair">Aucun Pi n’est appairé. Ajoutez-le depuis Réglages.</string>
     <string name="turn_on_network">Écouter sur le réseau</string>
     <string name="open_location">Ouvrir les réglages de position</string>
     <string name="way_usb">Câble USB</string>
@@ -265,4 +265,34 @@
         <item quantity="many">%d captures</item>
         <item quantity="other">%d captures</item>
     </plurals>
+    <string name="rogue">AP pirate</string>
+    <string name="rogue_offline">Les actions de labo sont pilotées depuis le Pi. Connectez-le pour utiliser cette page.</string>
+    <string name="rogue_need_plugin">Installez le plugin sur le Pi pour utiliser cette page.</string>
+    <string name="rogue_waiting">Vérification des outils Wi-Fi du Pi</string>
+    <string name="rogue_unavailable">L’API de bettercap ne répond pas sur le Pi. Les actions de labo sont indisponibles.</string>
+    <string name="rogue_lab">Labo uniquement. Chaque action émet des trames Wi-Fi. Utilisez-la seulement sur des réseaux que vous possédez ou êtes autorisé à tester.</string>
+    <string name="rogue_beacon">Balises clonées</string>
+    <string name="rogue_active">Diffusion de %1$s</string>
+    <string name="rogue_current">la capture sélectionnée</string>
+    <string name="rogue_idle">Aucune balise diffusée</string>
+    <string name="rogue_start">Démarrer l’AP pirate</string>
+    <string name="rogue_start_question">Démarrer l’AP pirate ?</string>
+    <string name="rogue_start_detail">Le Pi diffuse des balises avec le nom, le BSSID et le canal de cette capture jusqu’à l’arrêt ou la déconnexion.</string>
+    <string name="rogue_stop">Arrêter la balise</string>
+    <string name="rogue_attacks">Autres actions de labo</string>
+    <string name="rogue_deauth">Désauthentifier les clients</string>
+    <string name="rogue_assoc">Envoyer une association</string>
+    <string name="rogue_deauth_question">Envoyer des trames de désauthentification ?</string>
+    <string name="rogue_deauth_detail">Le Pi envoie des trames de désauthentification aux clients de ce point d’accès qu’il voit actuellement. La connexion des appareils proches sera coupée.</string>
+    <string name="rogue_assoc_question">Envoyer des requêtes d’association ?</string>
+    <string name="rogue_assoc_detail">Le Pi envoie des requêtes d’authentification et d’association à ce point d’accès. Cela peut capturer un PMKID à analyser hors ligne.</string>
+    <string name="rogue_attack_sent">Envoyé</string>
+    <string name="rogue_choose">Capture à cloner ou cibler</string>
+    <string name="rogue_no_captures">Aucune capture à cloner ou cibler.</string>
+    <string name="rogue_error_no_ap">Cette capture n’a pas de balise ou d’adresse de point d’accès exploitable.</string>
+    <string name="rogue_error_no_target">Le Pi ne voit pas actuellement ce point d’accès ou ses clients. Réessayez pendant un scan.</string>
+    <string name="rogue_error_unavailable">bettercap ou son module Wi-Fi est indisponible sur le Pi.</string>
+    <string name="rogue_error_busy">Patientez un instant ou arrêtez d’abord l’AP pirate.</string>
+    <string name="rogue_error_failed">Le Pi n’a pas pu exécuter la demande.</string>
+    <string name="rogue_error_not_found">Cette capture n’est plus sur le Pi.</string>
 </resources>
