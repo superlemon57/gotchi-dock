@@ -35,7 +35,7 @@ import tempfile
 import threading
 import time
 
-VERSION = "0.4.1"
+VERSION = "0.5.0"
 PROTOCOL = 1
 PORT = 47800
 STATE_DIR = "/etc/pwnagotchi/gotchidock"
