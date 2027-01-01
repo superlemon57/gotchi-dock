@@ -310,8 +310,6 @@
     <string name="captures_tab">Poignées de main</string>
     <string name="aps_tab">APs</string>
     <string name="hidden_ssid">Masqué</string>
-    <string name="refresh">Actualiser</string>
-    <string name="wifi_scan">Scan Wi-Fi</string>
     <string name="wifi_unavailable">Scan Wi-Fi indisponible</string>
     <string name="wifi_scanning">Scan en cours</string>
     <string name="wifi_no_aps">Aucun point d’accès</string>
@@ -321,4 +319,37 @@
     <string name="passive_mode">Mode passif</string>
     <string name="passive_question">Passer le Pi en mode passif ?</string>
     <string name="passive_detail">pwnagotchi redémarre sans désauthentification, association ni publicité.</string>
+    <!-- Types de réseau devinés par le Pi depuis la balise d'une capture. -->
+    <string name="kind_hotspot">Partage</string>
+    <string name="kind_open">Ouvert</string>
+    <string name="kind_secure">Sécurisé</string>
+    <string name="kind_enterprise">Entreprise</string>
+    <string name="kind_hidden">Masqué</string>
+    <string name="kind_unknown">Inconnu</string>
+    <string name="capture_kind">Réseau</string>
+    <!-- Détail d'un point d'accès. -->
+    <string name="clients">Clients</string>
+    <string name="no_clients">Aucun client vu</string>
+    <string name="unknown_vendor">Appareil inconnu</string>
+    <string name="lock_to_channel">Verrouiller sur le canal %1$d</string>
+    <!-- Verrouillage biométrique de l'appli. -->
+    <string name="set_lock">Verrouillage</string>
+    <string name="set_lock_detail">Demande une biométrie ou le code de l’appareil pour ouvrir l’appli.</string>
+    <string name="lock_title">Déverrouiller Gotchi Dock</string>
+    <string name="unlock">Déverrouiller</string>
+    <!-- Plugins pwnagotchi. -->
+    <string name="plugins">Plugins</string>
+    <string name="plugins_offline">Connectez-vous au Pi pour gérer ses plugins.</string>
+    <string name="plugins_failed">Lecture des plugins impossible.</string>
+    <string name="plugins_none">Aucun plugin trouvé.</string>
+    <string name="plugin_running">Actif</string>
+    <string name="plugin_restarting">pwnagotchi redémarre pour appliquer le changement.</string>
+    <string name="plugin_enable_question">Activer %1$s ?</string>
+    <string name="plugin_disable_question">Désactiver %1$s ?</string>
+    <string name="plugin_toggle_detail">pwnagotchi redémarre pour charger ou décharger le plugin.</string>
+    <string name="restart">Redémarrer</string>
+    <!-- Tuiles Réglages rapides. -->
+    <string name="tile_open">Gotchi Dock</string>
+    <string name="tile_link">Lien Gotchi Dock</string>
+    <string name="tile_restart">Redémarrer pwnagotchi</string>
 </resources>

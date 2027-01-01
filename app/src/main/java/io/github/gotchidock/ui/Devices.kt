@@ -51,7 +51,9 @@ import io.github.gotchidock.diagnose
 import io.github.gotchidock.link.Transport
 
 @Composable
-fun DeviceSection(live: Live, saved: Saved, actions: Actions, add: () -> Unit, diagnose: () -> Unit) {
+fun DeviceSection(live: Live, saved: Saved, actions: Actions, add: () -> Unit, diagnose: () -> Unit, plugins: () -> Unit) {
+    val pi = live.pis[saved.device?.id]
+    val online = pi != null && !pi.plain
     var removing by rememberSaveable { mutableStateOf<String?>(null) }
     Heading(stringResource(R.string.devices), Modifier.padding(top = 8.dp))
     saved.devices.forEach { device ->
@@ -85,6 +87,10 @@ fun DeviceSection(live: Live, saved: Saved, actions: Actions, add: () -> Unit, d
     FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Button(add) { Text(stringResource(R.string.add_device)) }
         OutlinedButton(diagnose) { Text(stringResource(R.string.find_problem)) }
+        OutlinedButton(plugins, enabled = online) {
+            Glyph(R.drawable.ic_plugins, null, Modifier.size(18.dp))
+            Text(stringResource(R.string.plugins), Modifier.padding(start = 8.dp))
+        }
     }
     removing?.let { id ->
         Confirm(
@@ -202,7 +208,7 @@ fun report(steps: List<Step>, way: Transport, live: Live, saved: Saved, phone: S
 }
 
 @Composable
-fun SettingsScreen(live: Live, saved: Saved, actions: Actions, add: () -> Unit, diagnose: () -> Unit) {
+fun SettingsScreen(live: Live, saved: Saved, actions: Actions, add: () -> Unit, diagnose: () -> Unit, plugins: () -> Unit) {
     val s = saved.settings
     Column(
         Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
@@ -210,7 +216,7 @@ fun SettingsScreen(live: Live, saved: Saved, actions: Actions, add: () -> Unit, 
     ) {
         Readable(spacing = 12) {
             ScreenTitle(stringResource(R.string.settings))
-            DeviceSection(live, saved, actions, add, diagnose)
+            DeviceSection(live, saved, actions, add, diagnose, plugins)
             val pi = live.pis[saved.device?.id]
             val canPassive = pi != null && !pi.plain
             var askingPassive by rememberSaveable { mutableStateOf(false) }
@@ -251,6 +257,10 @@ fun SettingsScreen(live: Live, saved: Saved, actions: Actions, add: () -> Unit, 
             ) { v -> actions.settings { it.copy(shade = v) } }
             Heading(stringResource(R.string.settings_privacy), Modifier.padding(top = 8.dp))
             Toggle(R.string.set_hide, R.string.set_hide_detail, s.hideContent) { on -> actions.settings { it.copy(hideContent = on) } }
+            val lockContext = LocalContext.current
+            if (remember { biometricAvailable(lockContext) }) {
+                Toggle(R.string.set_lock, R.string.set_lock_detail, s.biometricLock) { on -> actions.settings { it.copy(biometricLock = on) } }
+            }
             Toggle(R.string.set_widget_screen, R.string.set_widget_screen_detail, s.widgetScreen) { on -> actions.settings { it.copy(widgetScreen = on) } }
             Toggle(R.string.set_map, R.string.set_map_detail, s.mapTiles) { on -> actions.settings { it.copy(mapTiles = on) } }
             val context = LocalContext.current

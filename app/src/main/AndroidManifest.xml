@@ -8,6 +8,8 @@
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- The optional app lock. The framework BiometricPrompt needs it; no library is pulled in. -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
@@ -46,6 +48,39 @@
             android:name=".DockService"
             android:exported="false"
             android:foregroundServiceType="location|connectedDevice" />
+
+        <!-- Quick Settings tiles. The system binds them, so each is exported and guarded
+             by BIND_QUICK_SETTINGS_TILE, like the widget receiver above. -->
+        <service
+            android:name=".OpenTile"
+            android:exported="true"
+            android:icon="@drawable/ic_face"
+            android:label="@string/tile_open"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+        <service
+            android:name=".LinkTile"
+            android:exported="true"
+            android:icon="@drawable/ic_link"
+            android:label="@string/tile_link"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+        <service
+            android:name=".RestartTile"
+            android:exported="true"
+            android:icon="@drawable/ic_power"
+            android:label="@string/tile_restart"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
 
         <!-- Exported because the launcher's widget host calls it. It accepts system broadcasts only. -->
         <receiver

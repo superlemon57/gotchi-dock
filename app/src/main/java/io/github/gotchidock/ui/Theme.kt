@@ -12,6 +12,7 @@ import io.github.gotchidock.Dock
 import io.github.gotchidock.Facts
 import io.github.gotchidock.Settings
 import io.github.gotchidock.link.Capture
+import io.github.gotchidock.link.Plugin
 import io.github.gotchidock.link.RogueAttack
 import io.github.gotchidock.link.Transport
 
@@ -64,6 +65,8 @@ class Actions(
     val attackRogue: suspend (Capture, RogueAttack) -> String? = { _, _ -> null },
     val scanWifi: suspend () -> Unit = {},
     val setWifiChannel: suspend (Int) -> String? = { null },
+    val listPlugins: suspend () -> List<Plugin>? = { null },
+    val togglePlugin: suspend (String, Boolean) -> String? = { _, _ -> null },
     val facts: (Transport) -> Facts = { Facts(it) },
     val phone: () -> String = { "" },
 )

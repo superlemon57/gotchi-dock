@@ -34,7 +34,7 @@ import sys
 import threading
 import time
 
-VERSION = "0.3.0"
+VERSION = "0.4.0"
 PROTOCOL = 1
 PORT = 47800
 STATE_DIR = "/etc/pwnagotchi/gotchidock"
@@ -273,11 +273,13 @@ class Captures:
 
     EXT = (".pcapng", ".pcap")
     CHUNK = 48 * 1024
+    KIND_READ = 256 * 1024
 
     def __init__(self, folder):
         self.folder = folder
         self.stamp = None
         self.items = {}
+        self.kinds = {}
 
     @staticmethod
     def ident(name):
@@ -295,8 +297,25 @@ class Captures:
                 for e in it:
                     if e.name.endswith(self.EXT) and e.is_file(follow_symlinks=False):
                         found[self.ident(e.name)] = e.name
+            names = set(found.values())
+            # Keep a classification only while its file is here and was settled.
+            self.kinds = {n: k for n, k in self.kinds.items() if n in names and k is not None}
             self.items, self.stamp = found, stamp
         return self.items
+
+    def kind(self, name):
+        if name in self.kinds:
+            return self.kinds[name]
+        result = None
+        try:
+            with self.open(name) as fp:
+                result = capture_kind(name, fp.read(self.KIND_READ))
+        except OSError:
+            pass
+        if len(self.kinds) >= 512:
+            self.kinds.clear()
+        self.kinds[name] = result
+        return result
 
     def describe(self, ident, name):
         try:
@@ -304,7 +323,7 @@ class Captures:
         except OSError:
             return None
         return {"id": ident, "name": clean(os.path.splitext(name)[0], 80), "size": st.st_size,
-                "ext": os.path.splitext(name)[1],
+                "ext": os.path.splitext(name)[1], "kind": self.kind(name),
                 "time": int(st.st_mtime), "gps": self.position(name)}
 
     def position(self, name):
@@ -595,6 +614,93 @@ def rogue_ap_info(name, data):
     return None
 
 
+# Names phones give their personal hotspot. A heuristic hint, nothing more.
+_HOTSPOT = re.compile(
+    r"iphone|ipad|android|pixel|galaxy|redmi|oneplus|honor|huawei|xperia|"
+    r"moto ?g|motorola|oppo|vivo|realme|mifi|nothing phone|samsung|"
+    r"hotspot|tether|partage de",
+    re.IGNORECASE)
+
+# Network kinds reported next to a capture. "secure" is the default WPA/WPA2/WPA3 home network.
+CAPTURE_KINDS = ("hotspot", "open", "secure", "enterprise", "hidden")
+
+
+def _akm_enterprise(ie, base):
+    """True if a security element advertises an 802.1X (enterprise) AKM."""
+    try:
+        pos = base + 2 + 4  # skip the OUI/version prefix and the group cipher
+        pw = struct.unpack_from("<H", ie, pos)[0]
+        pos += 2 + 4 * pw
+        count = struct.unpack_from("<H", ie, pos)[0]
+        pos += 2
+        for _ in range(min(count, 16)):
+            if pos + 4 > len(ie):
+                break
+            oui, typ = ie[pos:pos + 3], ie[pos + 3]
+            pos += 4
+            if oui == b"\x00\x0f\xac" and typ in (1, 3, 5, 11, 12, 13):
+                return True
+            if oui == b"\x00\x50\xf2" and typ == 1:
+                return True
+    except (struct.error, IndexError):
+        pass
+    return False
+
+
+def capture_kind(name, data):
+    """Classify a capture's network from its first beacon, or None if unknown."""
+    for linktype, frame in _frames(data):
+        if linktype == 127:
+            if len(frame) < 8:
+                continue
+            rt_len = struct.unpack_from("<H", frame, 2)[0]
+            if rt_len < 8 or rt_len > len(frame):
+                continue
+            dot11 = frame[rt_len:]
+        elif linktype == 105:
+            dot11 = frame
+        else:
+            continue
+        if len(dot11) < 36:
+            continue
+        fc = dot11[0]
+        if ((fc >> 2) & 3) != 0 or (fc >> 4) not in (5, 8):
+            continue
+        privacy = bool(struct.unpack_from("<H", dot11, 34)[0] & 0x10)
+        ssid, rsn, wpa, enterprise = None, False, False, False
+        pos, end = 36, len(dot11)
+        while pos + 2 <= end:
+            tag, length = dot11[pos], dot11[pos + 1]
+            pos += 2
+            if length > end - pos:
+                break
+            value = dot11[pos:pos + length]
+            pos += length
+            if tag == 0 and ssid is None:
+                ssid = value
+            elif tag == 48:
+                rsn = True
+                if _akm_enterprise(value, 0):
+                    enterprise = True
+            elif tag == 221 and value[:4] == b"\x00\x50\xf2\x01":
+                wpa = True
+                if _akm_enterprise(value, 4):
+                    enterprise = True
+        if ssid is None:
+            continue
+        text = ssid.decode("utf-8", "replace").strip()
+        if not text:
+            return "hidden"
+        if _HOTSPOT.search(text):
+            return "hotspot"
+        if enterprise:
+            return "enterprise"
+        if not privacy and not rsn and not wpa:
+            return "open"
+        return "secure"
+    return None
+
+
 def valid_bssid_hex(hex_text):
     if not isinstance(hex_text, str) or not re.fullmatch(r"[0-9a-fA-F]{12}", hex_text):
         return False
@@ -763,6 +869,26 @@ class RogueController:
         return aps if isinstance(aps, list) else None
 
     @staticmethod
+    def _station(c):
+        """A client, as an opaque id plus signal and vendor. The MAC never leaves the Pi."""
+        if not isinstance(c, dict):
+            return None
+        mac = c.get("mac")
+        if not isinstance(mac, str):
+            return None
+        hexmac = mac.replace(":", "").lower()
+        if not re.fullmatch(r"[0-9a-f]{12}", hexmac):
+            return None
+        rssi = c.get("rssi")
+        if isinstance(rssi, int) and not isinstance(rssi, bool):
+            rssi = max(-128, min(0, rssi))
+        else:
+            rssi = None
+        vendor = c.get("vendor")
+        return {"id": hashlib.sha256(hexmac.encode()).hexdigest()[:16], "rssi": rssi,
+                "vendor": clean(vendor, 40) if isinstance(vendor, str) else ""}
+
+    @staticmethod
     def _ap_entry(ap):
         if not isinstance(ap, dict):
             return None
@@ -804,8 +930,18 @@ class RogueController:
             seen.add(ident)
             hostname = ap.get("hostname")
             name = clean(hostname if isinstance(hostname, str) else "", 80)
+            stations = []
+            clients = ap.get("clients")
+            if isinstance(clients, list):
+                for c in clients[:128]:
+                    station = self._station(c)
+                    if station is not None:
+                        stations.append(station)
+                    if len(stations) >= 64:
+                        break
             found.append({"id": ident, "name": name, "channel": channel, "rssi": rssi,
-                          "clients": count, "secure": secure, "handshake": handshake})
+                          "clients": count, "secure": secure, "handshake": handshake,
+                          "stations": stations})
         found.sort(key=lambda a: a["rssi"], reverse=True)
         return {"available": True, "running": wifi["running"], "channels": list(wifi["channels"]),
                 "aps": found[:self.SCAN_LIMIT]}
@@ -1640,6 +1776,12 @@ class DeviceSource(Source):
     def run_command(self, name):
         raise NotImplementedError
 
+    def list_plugins(self):
+        raise RogueError("unavailable")
+
+    def toggle_plugin(self, name, enabled):
+        raise RogueError("unavailable")
+
     def health(self):
         return {}
 
@@ -1754,6 +1896,10 @@ class DeviceSource(Source):
                 if self.rogue is None:
                     raise RogueError("unavailable")
                 out = self.rogue.channel(msg.get("channel"))
+            elif kind == "plugins_list":
+                out = self.list_plugins()
+            elif kind == "plugin_toggle":
+                out = self.toggle_plugin(msg.get("name"), msg.get("enabled"))
             else:
                 return
             ch.send(t="reply", id=rid, ok=True, **out)
@@ -1931,6 +2077,31 @@ def write_passive(confd):
     os.replace(tmp, path)
 
 
+PLUGIN_NAME = re.compile(r"[A-Za-z0-9_]{1,40}")
+
+
+def write_plugin_conf(confd, name, enabled):
+    """Drop a fixed conf.d file that turns one pwnagotchi plugin on or off."""
+    if not PLUGIN_NAME.fullmatch(name or "") or not isinstance(enabled, bool):
+        raise RogueError("bad_request")
+    folder = confd if isinstance(confd, str) and confd else "/etc/pwnagotchi/conf.d/"
+    os.makedirs(folder, exist_ok=True)
+    path = os.path.join(folder, "gotchidock-plugin-%s.toml" % name)
+    tmp = path + ".tmp"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+    try:
+        with os.fdopen(fd, "w") as fp:
+            fp.write("# Written by Gotchi Dock.\nmain.plugins.%s.enabled = %s\n"
+                     % (name, "true" if enabled else "false"))
+    except Exception:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+    os.replace(tmp, path)
+
+
 def write_portal(folder=PORTAL_DIR):
     """Lay down the fixed captive-portal page the evil twin's HTTP server serves."""
     os.makedirs(folder, mode=0o755, exist_ok=True)
@@ -1997,6 +2168,48 @@ if plugins:
 
         def set_agent(self, agent):
             self.agent = agent
+
+        def _plugin_config(self):
+            config = getattr(self.agent, "_config", None) if self.agent is not None else None
+            if isinstance(config, dict):
+                plugins = config.get("main", {}).get("plugins")
+                if isinstance(plugins, dict):
+                    return config, plugins
+            return config, None
+
+        def list_plugins(self):
+            import pwnagotchi.plugins as plugin_mod
+            loaded = set(getattr(plugin_mod, "loaded", {}) or {})
+            _, plugins = self._plugin_config()
+            state = {}
+            if plugins is not None:
+                for name, opts in plugins.items():
+                    if isinstance(opts, dict):
+                        state[name] = opts.get("enabled") is True
+                    else:
+                        state[name] = opts is True
+            for name in loaded:
+                state.setdefault(name, True)
+            out = [{"name": str(n), "enabled": bool(e), "running": n in loaded}
+                   for n, e in sorted(state.items()) if PLUGIN_NAME.fullmatch(str(n))]
+            return {"plugins": out[:100]}
+
+        def toggle_plugin(self, name, enabled):
+            if not isinstance(name, str) or not PLUGIN_NAME.fullmatch(name) or not isinstance(enabled, bool):
+                raise RogueError("bad_request")
+            write_plugin_conf(self.confd, name, enabled)
+            config, plugins = self._plugin_config()
+            if plugins is not None:
+                opts = plugins.get(name)
+                if not isinstance(opts, dict):
+                    opts = {}
+                    plugins[name] = opts
+                opts["enabled"] = enabled
+            result = self.list_plugins()
+            mode = "MANU" if os.path.exists("/root/.pwnagotchi-manual") else "AUTO"
+            threading.Timer(1, pwnagotchi.restart, (mode, False)).start()
+            log.info("[gotchidock] plugin toggled")
+            return result
 
         def passive(self):
             write_passive(self.confd)

@@ -49,6 +49,7 @@ data class Settings(
     val mapTiles: Boolean = false,
     val hideContent: Boolean = false,
     val widgetScreen: Boolean = false,
+    val biometricLock: Boolean = false,
     val orange: Boolean = false,
     val shade: Shade = Shade.AUTO,
 )
@@ -124,7 +125,8 @@ class Store(file: File) {
                 obj(
                     "enabled" to enabled, "gps" to gps, "gpsSeconds" to gpsSeconds, "keepAwake" to keepAwake,
                     "network" to network, "nmea" to nmea, "mapTiles" to mapTiles, "hideContent" to hideContent,
-                    "widgetScreen" to widgetScreen, "orange" to orange, "shade" to shade.name,
+                    "widgetScreen" to widgetScreen, "biometricLock" to biometricLock, "orange" to orange,
+                    "shade" to shade.name,
                 )
             },
         )
@@ -156,6 +158,7 @@ class Store(file: File) {
                     mapTiles = s.flag("mapTiles"),
                     hideContent = s.flag("hideContent"),
                     widgetScreen = s.flag("widgetScreen"),
+                    biometricLock = s.flag("biometricLock"),
                     orange = s.flag("orange"),
                     shade = Shade.entries.firstOrNull { it.name == s.raw("shade") } ?: Shade.AUTO,
                 ),

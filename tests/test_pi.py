@@ -20,15 +20,23 @@ def hexint(s):
     return int("".join(s.split()), 16)
 
 
-def beacon_pcapng(ssid=b"TestLab", channel=6, bssid=bytes.fromhex("001122334455")):
+def rsn_ie(enterprise=False):
+    """A minimal RSN element: CCMP with a PSK or 802.1X AKM."""
+    akm = b"\x00\x0f\xac" + bytes((1 if enterprise else 2,))
+    body = (b"\x01\x00" + b"\x00\x0f\xac\x04" + b"\x01\x00" + b"\x00\x0f\xac\x04"
+            + b"\x01\x00" + akm + b"\x00\x00")
+    return bytes((48, len(body))) + body
+
+
+def beacon_pcapng(ssid=b"TestLab", channel=6, bssid=bytes.fromhex("001122334455"), rsn=None):
     """One beacon in a pcapng file, with no radio metadata."""
     header = bytearray(24)
     header[0] = 0x80
     header[4:10] = b"\xff" * 6
     header[10:16] = bssid
     header[16:22] = bssid
-    fixed = b"\x00" * 8 + struct.pack("<HH", 100, 0x0401)
-    tags = bytes((0, len(ssid))) + ssid + bytes((3, 1, channel))
+    fixed = b"\x00" * 8 + struct.pack("<HH", 100, 0x0411 if rsn else 0x0401)
+    tags = bytes((0, len(ssid))) + ssid + bytes((3, 1, channel)) + (rsn or b"")
     pkt = bytes(header) + fixed + tags
     pad = (-len(pkt)) % 4
     epb_len = 32 + len(pkt) + pad
@@ -184,6 +192,16 @@ class Device(g.DeviceSource):
 
     def run_command(self, name):
         self.ran.append(name)
+
+    def list_plugins(self):
+        return {"plugins": [{"name": "grid", "enabled": True, "running": True},
+                            {"name": "gps_listener", "enabled": False, "running": False}]}
+
+    def toggle_plugin(self, name, enabled):
+        if not isinstance(name, str) or not g.PLUGIN_NAME.fullmatch(name) or not isinstance(enabled, bool):
+            raise g.RogueError("bad_request")
+        self.ran.append("plugin:%s=%s" % (name, enabled))
+        return self.list_plugins()
 
     def capture(self, name):
         path = os.path.join(self.captures.folder, name)
@@ -361,9 +379,17 @@ class LinkTest(unittest.TestCase):
         self.assertTrue(p.until("reply")["ok"])
         p.send(t="cmd", id=7, do="passive")
         self.assertTrue(p.until("reply")["ok"])
+        p.send(t="plugins_list", id=8)
+        plugins = p.until("reply")
+        self.assertEqual([x["name"] for x in plugins["plugins"]], ["grid", "gps_listener"])
+        p.send(t="plugin_toggle", id=9, name="gps_listener", enabled=True)
+        self.assertTrue(p.until("reply")["ok"])
+        for bad in ("../x", "a b", None, ""):
+            p.send(t="plugin_toggle", id=40, name=bad, enabled=True)
+            self.assertEqual(p.until("reply")["code"], "bad_request")
         p.send(t="capture_delete", id=6, item=item)
         self.assertTrue(p.until("reply")["ok"])
-        self.assertEqual(self.dev.ran, ["reboot", "passive"])
+        self.assertEqual(self.dev.ran, ["reboot", "passive", "plugin:gps_listener=True"])
 
     def test_rogue_protocol(self):
         p = self.connect()
@@ -781,6 +807,48 @@ class Rogue(unittest.TestCase):
         with self.assertRaises(g.RogueError) as e:
             rogue.attack(self.item, "deauth", True)
         self.assertEqual(e.exception.code, "failed")
+
+
+class Kinds(unittest.TestCase):
+    def test_capture_kind_from_beacon(self):
+        name = "x_001122334455.pcapng"
+        self.assertEqual(g.capture_kind(name, beacon_pcapng(ssid=b"FreeWifi")), "open")
+        self.assertEqual(g.capture_kind(name, beacon_pcapng(ssid=b"Home", rsn=rsn_ie())), "secure")
+        self.assertEqual(g.capture_kind(name, beacon_pcapng(ssid=b"eduroam", rsn=rsn_ie(enterprise=True))), "enterprise")
+        self.assertEqual(g.capture_kind(name, beacon_pcapng(ssid=b"iPhone de Lemon")), "hotspot")
+        self.assertEqual(g.capture_kind(name, beacon_pcapng(ssid=b"")), "hidden")
+        self.assertIsNone(g.capture_kind(name, os.urandom(2048)))
+        for kind in ("hotspot", "open", "secure", "enterprise", "hidden"):
+            self.assertIn(kind, g.CAPTURE_KINDS)
+
+    def test_describe_caches_the_kind(self):
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder)
+        name = "Home_001122334455.pcapng"
+        with open(os.path.join(folder, name), "wb") as fp:
+            fp.write(beacon_pcapng(ssid=b"Home", rsn=rsn_ie()))
+        caps = g.Captures(folder)
+        page = caps.page(0)
+        self.assertEqual(page["items"][0]["kind"], "secure")
+        self.assertEqual(caps.kinds[name], "secure")
+        # A settled classification is not read again.
+        caps.open = lambda *_: (_ for _ in ()).throw(AssertionError("re-read"))
+        self.assertEqual(caps.kind(name), "secure")
+
+    def test_plugin_conf(self):
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder)
+        g.write_plugin_conf(folder, "gps_listener", True)
+        path = os.path.join(folder, "gotchidock-plugin-gps_listener.toml")
+        with open(path) as fp:
+            self.assertIn("main.plugins.gps_listener.enabled = true", fp.read())
+        self.assertEqual(os.stat(path).st_mode & 0o777, 0o600)
+        g.write_plugin_conf(folder, "gps_listener", False)
+        with open(path) as fp:
+            self.assertIn("= false", fp.read())
+        for bad in ("../x", "a b", "", None):
+            with self.assertRaises(g.RogueError):
+                g.write_plugin_conf(folder, bad, True)
 
 
 class Units(unittest.TestCase):

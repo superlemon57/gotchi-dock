@@ -17,6 +17,7 @@ import re
 import secrets
 import shutil
 import socket
+import struct
 import sys
 import tempfile
 import threading
@@ -30,6 +31,41 @@ import gotchidock as g  # noqa: E402
 MOODS = {"awake": "(◕‿‿◕)", "happy": "(•‿‿•)", "excited": "(ᵔ◡◡ᵔ)", "bored": "(-__-)",
          "sleep": "(⇀‿‿↼)", "sad": "(╥☁╥ )"}
 NAMES = ["ExampleNet", "TestLab", "Guest 5G", "Café <b>x</b>", "\u202eoverride", "x" * 32]
+
+# (SSID, build an RSN/WPA security element, privacy bit) for each kind the app shows.
+KINDS = [
+    (b"HomeNet", lambda: _rsn_ie(False), True),                                # secure
+    (b"CoffeeShop", lambda: b"", False),                                       # open
+    (b"Campus WPA2-Enterprise", lambda: _rsn_ie(True), True),                  # enterprise
+    (b"Pixel_Hotspot", lambda: _rsn_ie(False), True),                          # hotspot
+    (b"", lambda: _rsn_ie(False), True),                                       # hidden
+]
+
+
+def _rsn_ie(enterprise):
+    """A minimal RSN element: CCMP with a PSK or 802.1X AKM."""
+    akm = b"\x00\x0f\xac" + bytes((1 if enterprise else 2,))
+    body = (b"\x01\x00" + b"\x00\x0f\xac\x04" + b"\x01\x00" + b"\x00\x0f\xac\x04"
+            + b"\x01\x00" + akm + b"\x00\x00")
+    return bytes((48, len(body))) + body
+
+
+def beacon_pcapng(ssid, channel, bssid, rsn, privacy):
+    """One beacon, framed as a bettercap-style pcapng with no radio metadata."""
+    header = bytearray(24)
+    header[0] = 0x80
+    header[4:10] = b"\xff" * 6
+    header[10:16] = bssid
+    header[16:22] = bssid
+    fixed = b"\x00" * 8 + struct.pack("<HH", 100, 0x0411 if privacy else 0x0401)
+    tags = bytes((0, len(ssid))) + ssid + bytes((3, 1, channel)) + rsn
+    pkt = bytes(header) + fixed + tags
+    pad = (-len(pkt)) % 4
+    epb_len = 32 + len(pkt) + pad
+    shb = struct.pack("<IIIHHqI", 0x0a0d0d0a, 28, 0x1a2b3c4d, 1, 0, -1, 28)
+    idb = struct.pack("<IIHHII", 1, 20, 105, 0, 65535, 20)
+    epb = struct.pack("<IIIIIII", 6, epb_len, 0, 0, 0, len(pkt), len(pkt)) + pkt + b"\0" * pad + struct.pack("<I", epb_len)
+    return shb + idb + epb
 
 
 class FakeRogue:
@@ -137,6 +173,22 @@ class FakeSource(g.DeviceSource):
         if name != "passive":
             self.reboot.set()
 
+    # A made-up set of plugins so the app's plugin screen has something to show.
+    _plugins = {"grid": True, "gps_listener": True, "memtemp": False, "webgpsmap": False,
+                "bt-tether": True}
+
+    def list_plugins(self):
+        return {"plugins": [{"name": n, "enabled": e, "running": e}
+                            for n, e in sorted(self._plugins.items())]}
+
+    def toggle_plugin(self, name, enabled):
+        if name not in self._plugins or not isinstance(enabled, bool):
+            raise g.RogueError("bad_request")
+        self._plugins[name] = enabled
+        print("PLUGIN", name, "on" if enabled else "off", flush=True)
+        self.reboot.set()
+        return self.list_plugins()
+
     def set_fix(self, fix):
         super().set_fix(fix)
         print("POSITION lat=%s lon=%s acc=%s" % (fix["lat"], fix["lon"], fix["acc"]), flush=True)
@@ -147,11 +199,13 @@ class FakeSource(g.DeviceSource):
                      "aps": "12 (40)", "session": "3 (27)", "mode": "AUTO"}
 
     def new_capture(self):
-        name = "%s_%s.%s" % (random.choice(NAMES[:3]).replace(" ", ""), secrets.token_hex(6),
-                             random.choice(["pcapng", "pcapng", "pcap"]))
+        ssid, security, privacy = random.choice(KINDS)
+        bssid = secrets.token_bytes(6)
+        label = (ssid.decode().replace(" ", "") or "Hidden")
+        name = "%s_%s.pcapng" % (label, bssid.hex())
         path = os.path.join(self.captures.folder, name)
         with open(path, "wb") as fp:
-            fp.write(os.urandom(random.randrange(500, 90000)))
+            fp.write(beacon_pcapng(ssid, random.choice([1, 6, 11]), bssid, security(), privacy))
         self.captured(path)
         print("CAPTURE", name, flush=True)
 

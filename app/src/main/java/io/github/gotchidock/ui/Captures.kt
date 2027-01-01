@@ -18,7 +18,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
@@ -28,7 +30,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -50,6 +52,8 @@ import io.github.gotchidock.Live
 import io.github.gotchidock.R
 import io.github.gotchidock.Saved
 import io.github.gotchidock.link.Capture
+import io.github.gotchidock.link.NetworkKind
+import io.github.gotchidock.link.Station
 import io.github.gotchidock.link.WifiAp
 import io.github.gotchidock.link.WifiScan
 import kotlinx.coroutines.delay
@@ -57,21 +61,41 @@ import kotlinx.coroutines.launch
 
 private enum class CaptureTab { HANDSHAKES, APS }
 
+fun kindIcon(kind: NetworkKind?) = when (kind) {
+    NetworkKind.HOTSPOT -> R.drawable.ic_hotspot
+    NetworkKind.OPEN -> R.drawable.ic_public
+    NetworkKind.SECURE -> R.drawable.ic_lock
+    NetworkKind.ENTERPRISE -> R.drawable.ic_business
+    NetworkKind.HIDDEN -> R.drawable.ic_hidden
+    null -> R.drawable.ic_wifi
+}
+
+fun kindLabel(kind: NetworkKind?) = when (kind) {
+    NetworkKind.HOTSPOT -> R.string.kind_hotspot
+    NetworkKind.OPEN -> R.string.kind_open
+    NetworkKind.SECURE -> R.string.kind_secure
+    NetworkKind.ENTERPRISE -> R.string.kind_enterprise
+    NetworkKind.HIDDEN -> R.string.kind_hidden
+    null -> R.string.kind_unknown
+}
+
 @Composable
 fun Captures(live: Live, saved: Saved, actions: Actions) {
     val pi = live.pis[saved.device?.id]
     val online = pi != null && !pi.plain
     var open by rememberSaveable { mutableStateOf<String?>(null) }
+    var openAp by rememberSaveable { mutableStateOf<String?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
     var map by rememberSaveable { mutableStateOf(false) }
+    var filter by rememberSaveable { mutableStateOf<NetworkKind?>(null) }
     var tab by rememberSaveable { mutableStateOf(CaptureTab.HANDSHAKES) }
     var seen by rememberSaveable { mutableStateOf(live.lastCapture?.id) }
     var channelMenu by remember { mutableStateOf(false) }
     var channelError by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(online, saved.device?.id) { if (online && live.captures == null) actions.loadCaptures(false) }
-    LaunchedEffect(online, saved.device?.id, tab, open) {
-        if (online && tab == CaptureTab.APS && open == null) {
+    LaunchedEffect(online, saved.device?.id, tab, openAp) {
+        if (online && tab == CaptureTab.APS) {
             while (true) {
                 actions.scanWifi()
                 delay(3000)
@@ -80,11 +104,16 @@ fun Captures(live: Live, saved: Saved, actions: Actions) {
     }
     val all = live.captures
     val selected = all?.firstOrNull { it.id == open }
+    val selectedAp = live.wifi?.aps?.firstOrNull { it.id == openAp }
     Box(Modifier.fillMaxSize().safeDrawingPadding()) {
         when {
             selected != null -> {
                 BackHandler { open = null }
                 Detail(selected, saved, actions, online) { open = null }
+            }
+            selectedAp != null -> {
+                BackHandler { openAp = null }
+                ApDetail(selectedAp, { scope.launch { channelError = actions.setWifiChannel(it) } }, channelError) { openAp = null }
             }
             else -> Column {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -94,14 +123,12 @@ fun Captures(live: Live, saved: Saved, actions: Actions) {
                         Modifier.weight(1f).semantics { heading() },
                         style = MaterialTheme.typography.headlineMedium,
                     )
-                    if (tab == CaptureTab.HANDSHAKES) {
-                        if (all != null) TextButton({ map = !map }) { Text(stringResource(if (map) R.string.show_list else R.string.show_map)) }
-                        IconButton({ scope.launch { actions.loadCaptures(false) } }, enabled = online) {
-                            Glyph(R.drawable.ic_refresh, stringResource(R.string.refresh))
-                        }
-                    } else {
-                        IconButton({ scope.launch { actions.scanWifi() } }, enabled = online) {
-                            Glyph(R.drawable.ic_refresh, stringResource(R.string.wifi_scan))
+                    if (tab == CaptureTab.HANDSHAKES && all != null) {
+                        IconButton({ map = !map }) {
+                            Glyph(
+                                if (map) R.drawable.ic_list else R.drawable.ic_map,
+                                stringResource(if (map) R.string.show_list else R.string.show_map),
+                            )
                         }
                     }
                 }
@@ -120,7 +147,7 @@ fun Captures(live: Live, saved: Saved, actions: Actions) {
                     )
                 }
                 if (tab == CaptureTab.HANDSHAKES) {
-                    Handshakes(live, saved, actions, all, open, map, query, { query = it }) { open = it }
+                    Handshakes(live, saved, actions, all, map, query, { query = it }, filter, { filter = it }) { open = it }
                     val fresh = live.lastCapture
                     if (fresh != null && fresh.id != seen) {
                         Surface(
@@ -148,8 +175,9 @@ fun Captures(live: Live, saved: Saved, actions: Actions) {
                 } else {
                     Aps(
                         live, saved, online, pi?.plain == true, query, { query = it },
-                        channelMenu, { channelMenu = it }, channelError, live.wifi,
-                    ) { channel -> scope.launch { channelError = actions.setWifiChannel(channel) } }
+                        channelMenu, { channelMenu = it }, channelError, live.wifi, actions,
+                        { channel -> scope.launch { channelError = actions.setWifiChannel(channel) } },
+                    ) { openAp = it }
                 }
             }
         }
@@ -158,8 +186,9 @@ fun Captures(live: Live, saved: Saved, actions: Actions) {
 
 @Composable
 private fun ColumnScope.Handshakes(
-    live: Live, saved: Saved, actions: Actions, all: List<Capture>?, open: String?, map: Boolean,
-    query: String, changeQuery: (String) -> Unit, openCapture: (String) -> Unit,
+    live: Live, saved: Saved, actions: Actions, all: List<Capture>?, map: Boolean,
+    query: String, changeQuery: (String) -> Unit, filter: NetworkKind?, changeFilter: (NetworkKind?) -> Unit,
+    openCapture: (String) -> Unit,
 ) {
     if (all == null) {
         val pi = live.pis[saved.device?.id]
@@ -190,24 +219,46 @@ private fun ColumnScope.Handshakes(
         singleLine = true,
         shape = MaterialTheme.shapes.extraLarge,
     )
-    val found = remember(all, query) { all.filter { it.name.contains(query, ignoreCase = true) } }
-    if (found.isEmpty()) {
-        Empty(stringResource(if (query.isEmpty()) R.string.captures_none else R.string.search_none))
-    } else {
-        LazyColumn(Modifier.weight(1f).padding(top = 8.dp)) {
-            items(found, key = Capture::id) { capture ->
-                ListItem(
-                    supportingContent = { Text(dateTime(capture.time)) },
-                    trailingContent = if (capture.latitude == null) null else {
-                        { Glyph(R.drawable.ic_place, stringResource(R.string.has_position)) }
-                    },
-                    modifier = Modifier.animateItem().clickable { openCapture(capture.id) }.padding(horizontal = 8.dp),
-                ) { Text(capture.title(), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+    val kinds = remember(all) { NetworkKind.entries.filter { k -> all.any { it.kind == k } } }
+    if (kinds.size > 1) {
+        FlowRow(
+            Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            kinds.forEach { kind ->
+                FilterChip(
+                    filter == kind,
+                    { changeFilter(if (filter == kind) null else kind) },
+                    { Text(stringResource(kindLabel(kind))) },
+                    leadingIcon = { Glyph(kindIcon(kind), null, Modifier.size(18.dp)) },
+                )
             }
-            if (all.size < live.capturesTotal) {
-                item {
-                    LaunchedEffect(all.size) { actions.loadCaptures(true) }
-                    Text(stringResource(R.string.loading), Modifier.padding(24.dp))
+        }
+    }
+    val found = remember(all, query, filter) {
+        all.filter { (filter == null || it.kind == filter) && it.name.contains(query, ignoreCase = true) }
+    }
+    if (found.isEmpty()) {
+        Empty(stringResource(if (query.isEmpty() && filter == null) R.string.captures_none else R.string.search_none))
+    } else {
+        val online = live.pis[saved.device?.id].let { it != null && !it.plain }
+        Refreshable(Modifier.weight(1f), online = online, refresh = { actions.loadCaptures(false) }) {
+            LazyColumn(Modifier.fillMaxSize().padding(top = 8.dp)) {
+                items(found, key = Capture::id) { capture ->
+                    ListItem(
+                        leadingContent = { Glyph(kindIcon(capture.kind), stringResource(kindLabel(capture.kind)), Modifier.size(24.dp)) },
+                        supportingContent = { Text(dateTime(capture.time)) },
+                        trailingContent = if (capture.latitude == null) null else {
+                            { Glyph(R.drawable.ic_place, stringResource(R.string.has_position)) }
+                        },
+                        modifier = Modifier.animateItem().clickable { openCapture(capture.id) }.padding(horizontal = 8.dp),
+                    ) { Text(capture.title(), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                }
+                if (all.size < live.capturesTotal) {
+                    item {
+                        LaunchedEffect(all.size) { actions.loadCaptures(true) }
+                        Text(stringResource(R.string.loading), Modifier.padding(24.dp))
+                    }
                 }
             }
         }
@@ -217,8 +268,8 @@ private fun ColumnScope.Handshakes(
 @Composable
 private fun ColumnScope.Aps(
     live: Live, saved: Saved, online: Boolean, plain: Boolean, query: String, changeQuery: (String) -> Unit,
-    channelMenu: Boolean, menu: (Boolean) -> Unit, channelError: String?, scan: WifiScan?,
-    chooseChannel: (Int) -> Unit,
+    channelMenu: Boolean, menu: (Boolean) -> Unit, channelError: String?, scan: WifiScan?, actions: Actions,
+    chooseChannel: (Int) -> Unit, openAp: (String) -> Unit,
 ) {
     if (!online) {
         Empty(stringResource(if (plain) R.string.captures_need_plugin else R.string.captures_offline))
@@ -289,13 +340,34 @@ private fun ColumnScope.Aps(
         )
         return
     }
-    LazyColumn(Modifier.weight(1f).padding(top = 4.dp)) {
-        items(found, key = WifiAp::id) { ap -> ApRow(ap) }
+    Refreshable(Modifier.weight(1f), online = true, refresh = { actions.scanWifi() }) {
+        LazyColumn(Modifier.fillMaxSize().padding(top = 4.dp)) {
+            items(found, key = WifiAp::id) { ap -> ApRow(ap) { openAp(ap.id) } }
+        }
     }
 }
 
+/** Wraps a list with pull-to-refresh. The lambda runs once per pull. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-private fun ApRow(ap: WifiAp) {
+private fun Refreshable(modifier: Modifier, online: Boolean, refresh: suspend () -> Unit, content: @Composable () -> Unit) {
+    var refreshing by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    PullToRefreshBox(
+        refreshing,
+        {
+            if (online) scope.launch {
+                refreshing = true
+                refresh()
+                refreshing = false
+            }
+        },
+        modifier,
+    ) { content() }
+}
+
+@Composable
+private fun ApRow(ap: WifiAp, open: () -> Unit) {
     val name = ap.name.ifBlank { stringResource(R.string.hidden_ssid) }
     val detail = listOf(
         stringResource(R.string.channel_value, ap.channel),
@@ -304,15 +376,72 @@ private fun ApRow(ap: WifiAp) {
     ).joinToString(" · ")
     ListItem(
         leadingContent = {
-            Glyph(if (ap.secure) R.drawable.ic_lock else R.drawable.ic_wifi, null, Modifier.size(20.dp))
+            Glyph(if (ap.secure) R.drawable.ic_lock else R.drawable.ic_public, null, Modifier.size(20.dp))
         },
         headlineContent = { Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         supportingContent = { Text(detail) },
         trailingContent = if (ap.handshake) {
             { Glyph(R.drawable.ic_link, stringResource(R.string.rogue_handshake_yes), Modifier.size(20.dp), MaterialTheme.colorScheme.primary) }
         } else null,
-        modifier = Modifier.padding(horizontal = 8.dp),
+        modifier = Modifier.clickable(onClick = open).padding(horizontal = 8.dp),
     )
+}
+
+@Composable
+private fun ApDetail(ap: WifiAp, chooseChannel: (Int) -> Unit, channelError: String?, close: () -> Unit) {
+    Column(Modifier.padding(horizontal = 24.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Back(close)
+            Glyph(if (ap.secure) R.drawable.ic_lock else R.drawable.ic_public, null, Modifier.size(24.dp))
+            Text(
+                ap.name.ifBlank { stringResource(R.string.hidden_ssid) },
+                Modifier.padding(start = 8.dp).semantics { heading() },
+                style = MaterialTheme.typography.headlineMedium, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            )
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            InfoTag(R.drawable.ic_wifi, stringResource(R.string.channel_value, ap.channel))
+            InfoTag(null, stringResource(R.string.rssi_value, ap.rssi))
+            InfoTag(R.drawable.ic_list, stringResource(R.string.clients_value, ap.clients))
+            if (ap.handshake) InfoTag(R.drawable.ic_link, stringResource(R.string.rogue_handshake_yes), MaterialTheme.colorScheme.primary)
+        }
+        FilledTonalButton({ chooseChannel(ap.channel) }) {
+            Glyph(R.drawable.ic_lock, null, Modifier.size(18.dp))
+            Text(stringResource(R.string.lock_to_channel, ap.channel), Modifier.padding(start = 8.dp))
+        }
+        if (channelError != null) Text(stringResource(rogueMessage(channelError)), color = MaterialTheme.colorScheme.error)
+        Heading(stringResource(R.string.clients))
+        if (ap.stations.isEmpty()) {
+            Text(stringResource(R.string.no_clients), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                items(ap.stations, key = Station::id) { s -> StationRow(s) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StationRow(station: Station) = ListItem(
+    leadingContent = { Glyph(R.drawable.ic_link, null, Modifier.size(20.dp)) },
+    headlineContent = { Text(station.vendor.ifBlank { stringResource(R.string.unknown_vendor) }, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+    trailingContent = station.rssi?.let { { Text(stringResource(R.string.rssi_value, it)) } },
+    modifier = Modifier.padding(horizontal = 4.dp),
+)
+
+@Composable
+private fun InfoTag(icon: Int?, text: String, tint: Color = MaterialTheme.colorScheme.onSurfaceVariant) = Surface(
+    shape = MaterialTheme.shapes.small,
+    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+) {
+    Row(
+        Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) Glyph(icon, null, Modifier.size(16.dp), tint)
+        Text(text, style = MaterialTheme.typography.labelMedium, color = tint)
+    }
 }
 
 /** File names are `<network>_<12 hex digits>`. */
@@ -332,8 +461,13 @@ private fun Detail(capture: Capture, saved: Saved, actions: Actions, online: Boo
     Column(Modifier.padding(horizontal = 24.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Back(close)
-            Text(capture.title(), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Glyph(kindIcon(capture.kind), stringResource(kindLabel(capture.kind)), Modifier.size(24.dp))
+            Text(
+                capture.title(), Modifier.padding(start = 8.dp).semantics { heading() },
+                style = MaterialTheme.typography.headlineMedium, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            )
         }
+        if (capture.kind != null) Pair(R.string.capture_kind, stringResource(kindLabel(capture.kind))).Row()
         Pair(R.string.capture_time, dateTime(capture.time)).Row()
         capture.station()?.let { Pair(R.string.capture_station, it).Row() }
         Pair(R.string.capture_size, size).Row()

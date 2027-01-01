@@ -49,7 +49,7 @@ Security:
 - Unencrypted links stay off by default, and the app says what they expose.
 - No path or shell command crosses the link. Captures go by identifier, log sources by a fixed list.
 - No position, MAC address, network name, code or token in the app's or the plugin's own log messages.
-- Only the launcher activity and the widget receiver are exported.
+- Only the launcher activity, the widget receiver and the Quick Settings tiles are exported. The system binds them, so each is guarded by its bind permission.
 
 Scope:
 

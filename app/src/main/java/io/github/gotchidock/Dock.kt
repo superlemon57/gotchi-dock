@@ -22,6 +22,7 @@ import io.github.gotchidock.link.Fix
 import io.github.gotchidock.link.Identity
 import io.github.gotchidock.link.LocalLink
 import io.github.gotchidock.link.LocalLinks
+import io.github.gotchidock.link.Plugin
 import io.github.gotchidock.link.LogBatch
 import io.github.gotchidock.link.NmeaServer
 import io.github.gotchidock.link.Pairing
@@ -428,8 +429,10 @@ class Dock(private val context: Context, val store: Store) {
     }
 
     suspend fun scanWifi() {
-        val answer = requestAnswer("wifi_scan") ?: return
-        _live.update { it.copy(wifi = if (answer.flag("ok")) WifiScan.of(answer) else WifiScan()) }
+        // A missing answer (no session yet, a timeout) still leaves the loading state,
+        // so fall back to an unavailable scan instead of waiting for ever.
+        val answer = requestAnswer("wifi_scan")
+        _live.update { it.copy(wifi = if (answer?.flag("ok") == true) WifiScan.of(answer) else WifiScan()) }
     }
 
     suspend fun setWifiChannel(channel: Int): String? {
@@ -437,6 +440,11 @@ class Dock(private val context: Context, val store: Store) {
         failed(answer)?.let { return it }
         _live.update { it.copy(wifi = WifiScan.of(answer!!)) }
         return null
+    }
+
+    /** Fire and forget, on the app-lived scope, for callers with no scope of their own (a tile). */
+    fun commandAsync(name: String) {
+        scope.launch { command(name) }
     }
 
     suspend fun command(name: String): Boolean = withContext(Dispatchers.IO) {
@@ -457,6 +465,16 @@ class Dock(private val context: Context, val store: Store) {
             if (device.plain) follow(complete = true) else startAfterReboot = true
         }
         done
+    }
+
+    suspend fun listPlugins(): List<Plugin>? {
+        val answer = requestAnswer("plugins_list")?.takeIf { it.flag("ok") } ?: return null
+        return answer.objects("plugins", 100).mapNotNull(Plugin::of)
+    }
+
+    suspend fun togglePlugin(name: String, enabled: Boolean): String? {
+        val answer = requestAnswer("plugin_toggle", "name" to name, "enabled" to enabled)
+        return failed(answer)
     }
 
     suspend fun loadCaptures(more: Boolean = false) {

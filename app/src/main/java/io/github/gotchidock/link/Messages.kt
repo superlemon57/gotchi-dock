@@ -38,6 +38,15 @@ data class PiStatus(
     }
 }
 
+/** How a captured network was secured, guessed by the Pi from its beacon. */
+enum class NetworkKind(val code: String) {
+    HOTSPOT("hotspot"), OPEN("open"), SECURE("secure"), ENTERPRISE("enterprise"), HIDDEN("hidden");
+
+    companion object {
+        fun of(code: String?) = entries.firstOrNull { it.code == code }
+    }
+}
+
 data class Capture(
     val id: String,
     val name: String,
@@ -46,6 +55,7 @@ data class Capture(
     val latitude: Double? = null,
     val longitude: Double? = null,
     val extension: String = ".pcapng",
+    val kind: NetworkKind? = null,
 ) {
     companion object {
         private val ID = Regex("[0-9a-f]{16}")
@@ -62,7 +72,19 @@ data class Capture(
                 latitude = lat.takeIf { lon != null },
                 longitude = lon.takeIf { lat != null },
                 extension = if (m.raw("ext") == ".pcap") ".pcap" else ".pcapng",
+                kind = NetworkKind.of(m.raw("kind")),
             )
+        }
+    }
+}
+
+data class Plugin(val name: String, val enabled: Boolean, val running: Boolean) {
+    companion object {
+        private val NAME = Regex("[A-Za-z0-9_]{1,40}")
+
+        fun of(m: JsonObject): Plugin? {
+            val name = m.raw("name")?.takeIf(NAME::matches) ?: return null
+            return Plugin(name, m.flag("enabled"), m.flag("running"))
         }
     }
 }
@@ -116,6 +138,19 @@ data class RogueState(
     }
 }
 
+/** One client seen on an access point. Its id is an opaque hash, never a MAC. */
+data class Station(val id: String, val rssi: Int?, val vendor: String) {
+    companion object {
+        private val ID = Regex("[0-9a-f]{16}")
+
+        fun of(m: JsonObject): Station? = Station(
+            id = m.raw("id")?.takeIf(ID::matches) ?: return null,
+            rssi = m.integer("rssi", -150L..0L)?.toInt(),
+            vendor = m.text("vendor", 40).orEmpty(),
+        )
+    }
+}
+
 data class WifiAp(
     val id: String,
     val name: String,
@@ -124,6 +159,7 @@ data class WifiAp(
     val clients: Int,
     val secure: Boolean,
     val handshake: Boolean,
+    val stations: List<Station> = emptyList(),
 ) {
     companion object {
         private val ID = Regex("[0-9a-f]{16}")
@@ -136,6 +172,7 @@ data class WifiAp(
             clients = m.integer("clients", 0L..1000L)?.toInt() ?: 0,
             secure = m.flag("secure"),
             handshake = m.flag("handshake"),
+            stations = m.objects("stations", 64).mapNotNull(Station::of).distinctBy(Station::id),
         )
     }
 }

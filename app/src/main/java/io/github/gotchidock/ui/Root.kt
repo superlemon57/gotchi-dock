@@ -31,7 +31,7 @@ enum class Tab(val label: Int, val icon: Int) {
     SETTINGS(R.string.settings, R.drawable.ic_tune),
 }
 
-enum class Over { NONE, SETUP, DIAGNOSIS, FACE }
+enum class Over { NONE, SETUP, DIAGNOSIS, FACE, PLUGINS }
 
 @Composable
 fun Root(live: Live, saved: Saved, pairing: Pairing, actions: Actions, startTab: Tab = Tab.HOME) {
@@ -47,6 +47,7 @@ fun Root(live: Live, saved: Saved, pairing: Pairing, actions: Actions, startTab:
             over == Over.SETUP || saved.devices.isEmpty() && over == Over.NONE && tab == Tab.HOME ->
                 Setup(live, saved, pairing, actions, canLeave = saved.devices.isNotEmpty()) { over = Over.NONE; tab = Tab.HOME }
             over == Over.DIAGNOSIS -> Diagnosis(live, saved, actions, way, { way = it }) { over = Over.NONE }
+            over == Over.PLUGINS -> Plugins(live, saved, actions) { over = Over.NONE }
             over == Over.FACE -> FullScreen(live, saved) { over = Over.NONE }
             else -> {
                 BackHandler(tab != Tab.HOME) { tab = Tab.HOME }
@@ -69,7 +70,7 @@ fun Root(live: Live, saved: Saved, pairing: Pairing, actions: Actions, startTab:
                             Tab.CAPTURES -> Captures(live, saved, actions)
                             Tab.LOGS -> Logs(live, saved, actions)
                             Tab.ROGUE -> Rogue(live, saved, actions)
-                            Tab.SETTINGS -> SettingsScreen(live, saved, actions, add = { over = Over.SETUP }, diagnose = diagnose)
+                            Tab.SETTINGS -> SettingsScreen(live, saved, actions, add = { over = Over.SETUP }, diagnose = diagnose, plugins = { over = Over.PLUGINS })
                         }
                     }
                 }

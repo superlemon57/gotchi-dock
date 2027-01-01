@@ -53,13 +53,27 @@ class LogicTest {
 
     @Test fun `wifi scan ignores malformed access points`() {
         val scan = io.github.gotchidock.link.WifiScan.of(
-            Wire.decode("""{"t":"r","available":true,"running":true,"channels":[6,0],"aps":[{"id":"0000000000000001","name":"Lab","channel":6,"rssi":-50,"clients":2,"secure":true,"handshake":true},{"id":"../x","name":"bad"},{"id":"0000000000000002","name":"Guest","channel":11,"rssi":-70}]}""".toByteArray()),
+            Wire.decode("""{"t":"r","available":true,"running":true,"channels":[6,0],"aps":[{"id":"0000000000000001","name":"Lab","channel":6,"rssi":-50,"clients":2,"secure":true,"handshake":true,"stations":[{"id":"00000000000000aa","rssi":-60,"vendor":"Apple"},{"id":"../x"}]},{"id":"../x","name":"bad"},{"id":"0000000000000002","name":"Guest","channel":11,"rssi":-70}]}""".toByteArray()),
         )
         assertEquals(listOf(6), scan.channels)
         assertEquals(2, scan.aps.size)
-        assertEquals(io.github.gotchidock.link.WifiAp("0000000000000001", "Lab", 6, -50, 2, true, true), scan.aps[0])
+        assertEquals(1, scan.aps[0].stations.size)
+        assertEquals(io.github.gotchidock.link.Station("00000000000000aa", -60, "Apple"), scan.aps[0].stations[0])
         assertEquals(false, scan.aps[1].secure)
         assertEquals(false, scan.aps[1].handshake)
+    }
+
+    @Test fun `capture kind and plugin parsing`() {
+        val capture = io.github.gotchidock.link.Capture.of(
+            Wire.decode("""{"t":"r","id":"0000000000000001","name":"Home_001122334455","size":10,"time":1,"kind":"secure"}""".toByteArray()),
+        )
+        assertEquals(io.github.gotchidock.link.NetworkKind.SECURE, capture?.kind)
+        assertNull(io.github.gotchidock.link.NetworkKind.of("bogus"))
+        val plugin = io.github.gotchidock.link.Plugin.of(
+            Wire.decode("""{"t":"r","name":"gps_listener","enabled":true,"running":false}""".toByteArray()),
+        )
+        assertEquals(io.github.gotchidock.link.Plugin("gps_listener", true, false), plugin)
+        assertNull(io.github.gotchidock.link.Plugin.of(Wire.decode("""{"t":"r","name":"../etc"}""".toByteArray())))
     }
 
     @Test fun `listens on tethers, never on mobile data or unknown interfaces`() {
@@ -280,7 +294,7 @@ class LogicTest {
                 Device("0011223344556677", "a\"b", "ff", starts = listOf(1, 2)),
                 Device("plain-x", "x", address = "192.0.2.7", web = true, webUser = "u", webPassword = "aa", pwnDroid = true),
             ),
-            Settings(true, false, 10, false, true, true, true, true, true, true, Shade.DARK), "plain-x",
+            Settings(true, false, 10, false, true, true, true, true, true, true, true, Shade.DARK), "plain-x",
         )
     }
 

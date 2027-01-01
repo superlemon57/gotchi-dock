@@ -309,8 +309,6 @@
     <string name="captures_tab">Handshakes</string>
     <string name="aps_tab">APs</string>
     <string name="hidden_ssid">Hidden</string>
-    <string name="refresh">Refresh</string>
-    <string name="wifi_scan">Scan Wi-Fi</string>
     <string name="wifi_unavailable">Wi-Fi scan unavailable</string>
     <string name="wifi_scanning">Scanning</string>
     <string name="wifi_no_aps">No access point</string>
@@ -320,4 +318,37 @@
     <string name="passive_mode">Passive mode</string>
     <string name="passive_question">Switch the Pi to passive mode?</string>
     <string name="passive_detail">pwnagotchi restarts with deauthentication, association and advertising off.</string>
+    <!-- Network kinds the Pi guesses from a capture's beacon. -->
+    <string name="kind_hotspot">Hotspot</string>
+    <string name="kind_open">Open</string>
+    <string name="kind_secure">Secured</string>
+    <string name="kind_enterprise">Enterprise</string>
+    <string name="kind_hidden">Hidden</string>
+    <string name="kind_unknown">Unknown</string>
+    <string name="capture_kind">Network</string>
+    <!-- Access-point detail. -->
+    <string name="clients">Clients</string>
+    <string name="no_clients">No client seen</string>
+    <string name="unknown_vendor">Unknown device</string>
+    <string name="lock_to_channel">Lock to channel %1$d</string>
+    <!-- The biometric app lock. -->
+    <string name="set_lock">App lock</string>
+    <string name="set_lock_detail">Ask for a biometric or the device PIN to open the app.</string>
+    <string name="lock_title">Unlock Gotchi Dock</string>
+    <string name="unlock">Unlock</string>
+    <!-- pwnagotchi plugins. -->
+    <string name="plugins">Plugins</string>
+    <string name="plugins_offline">Connect to the Pi to manage its plugins.</string>
+    <string name="plugins_failed">Could not read the plugins.</string>
+    <string name="plugins_none">No plugin found.</string>
+    <string name="plugin_running">Running</string>
+    <string name="plugin_restarting">pwnagotchi is restarting to apply the change.</string>
+    <string name="plugin_enable_question">Enable %1$s?</string>
+    <string name="plugin_disable_question">Disable %1$s?</string>
+    <string name="plugin_toggle_detail">pwnagotchi restarts to load or unload the plugin.</string>
+    <string name="restart">Restart</string>
+    <!-- Quick Settings tiles. -->
+    <string name="tile_open">Gotchi Dock</string>
+    <string name="tile_link">Gotchi Dock link</string>
+    <string name="tile_restart">Restart pwnagotchi</string>
 </resources>

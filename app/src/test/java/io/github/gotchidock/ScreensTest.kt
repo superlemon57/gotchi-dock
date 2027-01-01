@@ -21,10 +21,15 @@ import io.github.gotchidock.link.BootPhase
 import io.github.gotchidock.link.BootProgress
 import io.github.gotchidock.link.Capture
 import io.github.gotchidock.link.Fix
+import io.github.gotchidock.link.NetworkKind
 import io.github.gotchidock.link.Pairing
 import io.github.gotchidock.link.PiStatus
+import io.github.gotchidock.link.Plugin
 import io.github.gotchidock.link.RogueState
+import io.github.gotchidock.link.Station
 import io.github.gotchidock.link.Transport
+import io.github.gotchidock.link.WifiAp
+import io.github.gotchidock.link.WifiScan
 import io.github.gotchidock.ui.Actions
 import io.github.gotchidock.ui.Diagnosis
 import io.github.gotchidock.ui.FullScreen
@@ -135,14 +140,38 @@ class ScreensTest {
 
     @Test fun captures() {
         show("captures") { Root(connected, Sample.saved, Pairing.Closed, Sample.actions, Tab.CAPTURES) }
-        rule.onNodeWithText("Network name").performTextInput("lab")
-        rule.onNodeWithText("TestLab").performClick()
+        rule.onNodeWithText("ExampleNet").performClick()
         rule.waitForIdle()
         shot("capture-detail")
-        rule.onNodeWithText("02:00:00:00:00:02").assertIsDisplayed()
+        rule.onNodeWithText("02:00:00:00:00:01").assertIsDisplayed()
         rule.onNodeWithText("Delete from the Pi").performClick()
         rule.onNodeWithText("Delete this capture?").assertIsDisplayed()
     }
+
+    @Test fun aps() {
+        show("aps") { Root(connected, Sample.saved, Pairing.Closed, Sample.actions, Tab.CAPTURES) }
+        rule.onNodeWithText("APs").performClick()
+        rule.waitForIdle()
+        shot("aps-list")
+        rule.onNodeWithText("ExampleNet").performClick()
+        rule.waitForIdle()
+        shot("ap-detail")
+        rule.onNodeWithText("Apple").assertIsDisplayed()
+        rule.onNodeWithText("Clients").assertIsDisplayed()
+    }
+
+    @Test fun plugins() {
+        val plugins = listOf(Plugin("grid", true, true), Plugin("gps_listener", false, false))
+        show("plugins") {
+            io.github.gotchidock.ui.Plugins(connected, Sample.saved, Actions(facts = Sample.facts, listPlugins = { plugins })) {}
+        }
+        rule.waitForIdle()
+        shot("plugins")
+        rule.onNodeWithText("grid").assertIsDisplayed()
+        rule.onNodeWithText("Running").assertIsDisplayed()
+    }
+
+    @Test fun lock() = show("lock") { io.github.gotchidock.ui.Lock {} }
 
     @Test fun logs() = show("logs") { Root(connected, Sample.saved, Pairing.Closed, Sample.actions, Tab.LOGS) }
     @Test fun logsDark() = show("logs-dark", "night") { Root(connected, Sample.saved, Pairing.Closed, Sample.actions, Tab.LOGS) }
@@ -275,11 +304,21 @@ object Sample {
         links = setOf(Transport.USB), listening = true, usbPi = true,
         fix = Fix(48.0, 2.0, 35.0, 4f, 0f, "2026-01-01T12:00:00Z", 0),
         captures = listOf(
-            Capture("0000000000000001", "ExampleNet_020000000001", 48_200, DAY, 48.0, 2.0),
-            Capture("0000000000000002", "TestLab_020000000002", 9_100, DAY - 4000, 48.001, 2.002),
-            Capture("0000000000000003", "Guest5G_020000000003", 120_400, DAY - 90_000),
+            Capture("0000000000000001", "ExampleNet_020000000001", 48_200, DAY, 48.0, 2.0, kind = NetworkKind.SECURE),
+            Capture("0000000000000002", "TestLab_020000000002", 9_100, DAY - 4000, 48.001, 2.002, kind = NetworkKind.OPEN),
+            Capture("0000000000000003", "Guest5G_020000000003", 120_400, DAY - 90_000, kind = NetworkKind.HOTSPOT),
         ),
         capturesTotal = 3,
+        wifi = WifiScan(
+            available = true, running = true, channels = emptyList(),
+            aps = listOf(
+                WifiAp(
+                    "00000000000000a1", "ExampleNet", 6, -48, 2, true, true,
+                    stations = listOf(Station("00000000000000b1", -58, "Apple"), Station("00000000000000b2", -74, "")),
+                ),
+                WifiAp("00000000000000a2", "FreeWifi", 11, -71, 0, false, false),
+            ),
+        ),
         logs = listOf(
             "[2026-01-01 12:00:01,120] [INFO] [MainThread] connecting to http://127.0.0.1:8081/api",
             "[2026-01-01 12:00:03,480] [DEBUG] [MainThread] loaded plugin gotchidock",

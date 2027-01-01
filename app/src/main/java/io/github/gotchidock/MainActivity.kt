@@ -7,9 +7,11 @@ import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Intent
+import android.hardware.biometrics.BiometricPrompt
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.CancellationSignal
 import android.os.PersistableBundle
 import android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS
 import android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS
@@ -31,8 +33,11 @@ import io.github.gotchidock.link.Capture
 import io.github.gotchidock.ui.Actions
 import io.github.gotchidock.ui.GotchiTheme
 import io.github.gotchidock.ui.Root
+import io.github.gotchidock.ui.LOCK_AUTHENTICATORS
+import io.github.gotchidock.ui.Lock
 import io.github.gotchidock.widget.FaceWidget
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
@@ -44,6 +49,10 @@ import java.io.OutputStream
 
 class MainActivity : ComponentActivity() {
     private var toWrite: (suspend (OutputStream) -> Boolean)? = null
+
+    /** The app lock: true hides everything until the user passes a biometric or device credential. */
+    private val locked = MutableStateFlow(false)
+    private var authing = false
 
     private val permissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { answer ->
         if (answer.values.none { it } && answer.keys.none(::shouldShowRequestPermissionRationale)) openAppSettings()
@@ -59,6 +68,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        locked.value = dock.store.saved.value.settings.biometricLock
         lifecycleScope.launch {
             combine(dock.live, dock.store.saved) { live, saved -> live.boot != null && live.boot.end == null && saved.settings.keepAwake }
                 .distinctUntilChanged()
@@ -99,8 +109,42 @@ class MainActivity : ComponentActivity() {
             val live by dock.live.collectAsStateWithLifecycle()
             val saved by dock.store.saved.collectAsStateWithLifecycle()
             val pairing by dock.pairing.collectAsStateWithLifecycle()
-            GotchiTheme(orange = saved.settings.orange) { Root(live, saved, pairing, actions) }
+            val shut by locked.collectAsStateWithLifecycle()
+            GotchiTheme(orange = saved.settings.orange) {
+                if (shut) Lock(::authenticate) else Root(live, saved, pairing, actions)
+            }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (dock.store.saved.value.settings.biometricLock && locked.value) authenticate()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // Re-arm the lock for the next time the app comes forward.
+        if (dock.store.saved.value.settings.biometricLock) locked.value = true
+    }
+
+    /** Ask for a biometric or the device credential, keeping the app shut until it succeeds. */
+    private fun authenticate() {
+        if (authing) return
+        authing = true
+        BiometricPrompt.Builder(this)
+            .setTitle(getString(R.string.lock_title))
+            .setAllowedAuthenticators(LOCK_AUTHENTICATORS)
+            .build()
+            .authenticate(CancellationSignal(), mainExecutor, object : BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                    authing = false
+                    locked.value = false
+                }
+
+                override fun onAuthenticationError(code: Int, message: CharSequence) {
+                    authing = false
+                }
+            })
     }
 
     private suspend fun export(uri: Uri, write: suspend (OutputStream) -> Boolean) {
@@ -193,6 +237,8 @@ class MainActivity : ComponentActivity() {
         attackRogue = { c, action -> dock.attackRogue(c, action) },
         scanWifi = { dock.scanWifi() },
         setWifiChannel = { channel -> dock.setWifiChannel(channel) },
+        listPlugins = { dock.listPlugins() },
+        togglePlugin = { name, enabled -> dock.togglePlugin(name, enabled) },
         facts = { dock.facts(it) },
         phone = { "${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE} (${Build.VERSION.SDK_INT})" },
     )
