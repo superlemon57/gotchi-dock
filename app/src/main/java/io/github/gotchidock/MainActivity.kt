@@ -215,6 +215,8 @@ class MainActivity : ComponentActivity() {
             if (Build.VERSION.SDK_INT < 33) toast(R.string.copied)
         },
         plugged = { dock.plugged() },
+        seen = { dock.seen() },
+        clearEvents = { dock.clearEvents() },
         cancelBoot = { dock.cancelBoot() },
         openPairing = { dock.openPairing() },
         closePairing = { dock.closePairing() },

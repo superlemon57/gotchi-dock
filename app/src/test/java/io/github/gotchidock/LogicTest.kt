@@ -307,4 +307,15 @@ class LogicTest {
         assertFalse(c.take(false, 80_000))
         assertTrue("satellites lost", c.take(false, 90_000))
     }
+
+    @Test fun `the same news is told once and the list stays short`() {
+        var live = Live()
+        repeat(3) { live = live.note(EventKind.LOST, "a", "pi", 1) }
+        assertEquals(1, live.events.size)
+        assertEquals(1, live.unseen)
+        repeat(200) { live = live.note(EventKind.CAPTURE, "a", "net", 2, it.toString()) }
+        assertEquals(50, live.events.size)
+        assertEquals("199", live.events.first().captureId)
+        assertEquals(50, live.events.map { it.id }.distinct().size)
+    }
 }

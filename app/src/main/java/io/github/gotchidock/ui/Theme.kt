@@ -44,6 +44,8 @@ class Actions(
     val openLink: (String) -> Unit = {},
     val copy: (String, Boolean) -> Unit = { _, _ -> },
     val plugged: () -> Unit = {},
+    val seen: () -> Unit = {},
+    val clearEvents: () -> Unit = {},
     val cancelBoot: () -> Unit = {},
     val openPairing: () -> Unit = {},
     val closePairing: () -> Unit = {},

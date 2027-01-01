@@ -15,7 +15,7 @@ One repository, two programs that talk to each other:
 | `DockService.kt` | Foreground service that keeps `Dock` alive |
 | `Store.kt` | Settings and paired devices on disk |
 | `link/` | TLS server, SRP pairing, message parsing, choice of interfaces |
-| `ui/` | Screens. `Root.kt` is the navigation, `Actions` in `Theme.kt` is all a screen can ask for |
+| `ui/` | Screens. `Root.kt` is the navigation, `Design.kt` the shared components, `Actions` in `Theme.kt` is all a screen can ask for |
 | `widget/` | Home screen widget |
 
 Read before changing the link: [docs/PROTOCOL.md](docs/PROTOCOL.md) and [docs/SECURITY.md](docs/SECURITY.md).
@@ -66,6 +66,8 @@ Repository:
 ## Style
 
 - Text on screen is short and lives in `values/strings.xml` and `values-fr/strings.xml`. Change both. In settings, add a description only when it says what is exposed.
+- The app talks like a pwnagotchi: playful in empty, waiting and good-news texts, in few words, and never forced. Errors, security, privacy and anything that asks for a decision stay plain.
+- Material 3 Expressive. Screens are built from `Design.kt`: `Screen`, `Group`, `Entry`, `Buttons`, `Choice`, `Tile`. Buttons of one group have one size. No margin, corner or list style of its own in a screen.
 - Colours come from `MaterialTheme.colorScheme`, so that Material You and the orange theme both work. The brand's orange is `#F15A24`.
 - Comments explain why, not what.
 - A protocol change goes into both programs, their tests and `docs/PROTOCOL.md`. Adding a field keeps the version.

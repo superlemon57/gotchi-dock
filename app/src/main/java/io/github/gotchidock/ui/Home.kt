@@ -1,39 +1,28 @@
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
+
 package io.github.gotchidock.ui
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -46,7 +35,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
@@ -63,139 +51,128 @@ import io.github.gotchidock.WebProblem
 import io.github.gotchidock.link.Transport
 
 @Composable
-fun Home(live: Live, saved: Saved, actions: Actions, diagnose: () -> Unit, enlarge: () -> Unit) {
+fun Home(live: Live, saved: Saved, actions: Actions, diagnose: () -> Unit, enlarge: () -> Unit, events: () -> Unit, captures: (CaptureTab) -> Unit) {
     val device = saved.device
     val pi = live.pis[device?.id]
     val shown = pi ?: live.last[device?.id]
-    BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
-        val wide = maxWidth > 720.dp && maxWidth > maxHeight
-        Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
-        ) {
-            TitleRow(saved, pi != null || device?.web == true && live.running, actions, enlarge.takeIf { shown?.face != null })
-            val boot = live.boot
-            if (boot != null && pi == null) {
-                BootPanel(boot, live, saved, actions, diagnose)
-            } else if (wide) {
-                Row(horizontalArrangement = Arrangement.spacedBy(32.dp), verticalAlignment = Alignment.CenterVertically) {
+    val boot = live.boot
+    var asked by rememberSaveable { mutableStateOf<String?>(null) }
+    ScrollScreen(
+        device?.name ?: stringResource(R.string.app_name),
+        width = 1400.dp,
+        actions = {
+            Bell(live.unseen, events)
+            if (saved.devices.size > 1) Switcher(saved, actions)
+            if (shown?.face != null) BarButton(R.drawable.ic_fullscreen, stringResource(R.string.full_screen), onClick = enlarge)
+            if (pi != null || device?.web == true && live.running) PowerMenu { asked = it }
+        },
+    ) {
+        if (boot != null && pi == null) {
+            BootPanel(boot, live, saved, actions, diagnose)
+            return@ScrollScreen
+        }
+        BoxWithConstraints {
+            if (maxWidth > 680.dp) {
+                Row(horizontalArrangement = Arrangement.spacedBy(GAP)) {
                     FacePanel(shown, pi != null, enlarge, Modifier.weight(3f))
-                    Facts(live, saved, pi, actions, diagnose, Modifier.weight(2f))
+                    Facts(live, saved, pi, actions, diagnose, captures, Modifier.weight(2f))
                 }
             } else {
-                FacePanel(shown, pi != null, enlarge, Modifier.widthIn(max = 720.dp).fillMaxWidth().align(Alignment.CenterHorizontally))
-                Facts(live, saved, pi, actions, diagnose, Modifier.widthIn(max = 720.dp).fillMaxWidth().align(Alignment.CenterHorizontally))
-            }
-        }
-    }
-}
-
-@Composable
-private fun TitleRow(saved: Saved, canCommand: Boolean, actions: Actions, enlarge: (() -> Unit)?) {
-    var switching by remember { mutableStateOf(false) }
-    var menu by remember { mutableStateOf(false) }
-    var asked by rememberSaveable { mutableStateOf<String?>(null) }
-    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.weight(1f)) {
-            Text(
-                saved.device?.name ?: stringResource(R.string.app_name),
-                Modifier.semantics { heading() },
-                style = MaterialTheme.typography.headlineMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        if (saved.devices.size > 1) {
-            Box {
-                TextButton({ switching = true }) { Text(stringResource(R.string.switch_device)) }
-                DropdownMenu(switching, { switching = false }) {
-                    saved.devices.forEach { DropdownMenuItem({ Text(it.name) }, { switching = false; actions.select(it.id) }) }
-                }
-            }
-        }
-        if (enlarge != null) IconButton(enlarge) { Glyph(R.drawable.ic_fullscreen, stringResource(R.string.full_screen)) }
-        if (canCommand) {
-            Box {
-                IconButton({ menu = true }) { Glyph(R.drawable.ic_power, stringResource(R.string.power_menu)) }
-                DropdownMenu(menu, { menu = false }) {
-                    COMMANDS.forEach { (name, texts) ->
-                        DropdownMenuItem({ Text(stringResource(texts.first)) }, { menu = false; asked = name })
-                    }
+                Column(verticalArrangement = Arrangement.spacedBy(GAP)) {
+                    FacePanel(shown, pi != null, enlarge, Modifier.fillMaxWidth())
+                    Facts(live, saved, pi, actions, diagnose, captures, Modifier.fillMaxWidth())
                 }
             }
         }
     }
     asked?.let { name ->
-        val (label, detail) = COMMANDS.getValue(name)
+        val command = COMMANDS.getValue(name)
         Confirm(
-            stringResource(R.string.command_question, stringResource(label)),
-            stringResource(detail),
-            stringResource(label),
+            stringResource(R.string.command_question, stringResource(command.label)),
+            stringResource(command.detail),
+            stringResource(command.label),
             danger = name == "shutdown",
             dismiss = { asked = null },
         ) { actions.command(name) }
     }
 }
 
+private class Command(val label: Int, val detail: Int, val icon: Int)
+
 private val COMMANDS = linkedMapOf(
-    "restart_auto" to (R.string.restart_auto to R.string.restart_auto_detail),
-    "restart_manual" to (R.string.restart_manual to R.string.restart_manual_detail),
-    "reboot" to (R.string.reboot to R.string.reboot_detail),
-    "shutdown" to (R.string.shutdown to R.string.shutdown_detail),
+    "restart_auto" to Command(R.string.restart_auto, R.string.restart_auto_detail, R.drawable.ic_play),
+    "restart_manual" to Command(R.string.restart_manual, R.string.restart_manual_detail, R.drawable.ic_pause),
+    "reboot" to Command(R.string.reboot, R.string.reboot_detail, R.drawable.ic_restart),
+    "shutdown" to Command(R.string.shutdown, R.string.shutdown_detail, R.drawable.ic_power),
 )
 
-/** The corners open up when the Pi is there and tighten when it is gone. */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun FacePanel(shown: PiLive?, connected: Boolean, enlarge: () -> Unit, modifier: Modifier) {
-    val corner by animateDpAsState(if (connected) 56.dp else 16.dp, MaterialTheme.motionScheme.slowSpatialSpec(), label = "corner")
-    val colors = MaterialTheme.colorScheme
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Surface(
-            Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(topStart = corner, topEnd = corner, bottomStart = 16.dp, bottomEnd = corner),
-            color = if (connected) colors.primaryContainer else colors.surfaceContainerHigh,
-        ) {
-            val face = shown?.face
-            if (face != null) {
-                PiScreen(
-                    face,
-                    shown.status?.let { "${it.face} ${it.text}" }?.trim()?.ifEmpty { null } ?: stringResource(R.string.pi_screen),
-                    if (connected) colors.onPrimaryContainer else colors.onSurfaceVariant,
-                    Modifier.fillMaxWidth().clickable(onClickLabel = stringResource(R.string.full_screen), onClick = enlarge).padding(20.dp)
-                        .aspectRatio((face.bitmap.width.toFloat() / face.bitmap.height).coerceIn(0.5f, 4f))
-                        .alpha(if (connected) 1f else 0.5f),
-                )
-            } else {
-                Box(Modifier.fillMaxWidth().aspectRatio(2.05f), contentAlignment = Alignment.Center) {
-                    if (connected) CircularProgressIndicator()
-                    else Text("(-__-)", style = MaterialTheme.typography.displayMedium, color = colors.onSurfaceVariant, modifier = Modifier.alpha(0.6f))
-                }
-            }
+private fun PowerMenu(ask: (String) -> Unit) = Box {
+    var open by remember { mutableStateOf(false) }
+    BarButton(R.drawable.ic_power, stringResource(R.string.power_menu)) { open = true }
+    DropdownMenu(open, { open = false }, shape = MaterialTheme.shapes.large) {
+        COMMANDS.forEach { (name, command) ->
+            DropdownMenuItem({ Text(stringResource(command.label)) }, { open = false; ask(name) }, leadingIcon = { Glyph(command.icon, null) })
         }
-        if (!connected && shown != null && shown.faceAt > 0) {
-            Text(
-                stringResource(R.string.last_picture, clock(shown.faceAt)),
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.onSurfaceVariant,
+    }
+}
+
+@Composable
+private fun Switcher(saved: Saved, actions: Actions) = Box {
+    var open by remember { mutableStateOf(false) }
+    BarButton(R.drawable.ic_swap, stringResource(R.string.switch_device)) { open = true }
+    DropdownMenu(open, { open = false }, shape = MaterialTheme.shapes.large) {
+        saved.devices.forEach {
+            DropdownMenuItem(
+                { Text(it.name) }, { open = false; actions.select(it.id) },
+                leadingIcon = { Glyph(if (it.id == saved.device?.id) R.drawable.ic_check else R.drawable.ic_phone, null) },
             )
         }
     }
 }
 
+/** The corners open up when the Pi is there and tighten when it is gone. */
 @Composable
-private fun Facts(live: Live, saved: Saved, pi: PiLive?, actions: Actions, diagnose: () -> Unit, modifier: Modifier) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        when {
-            !live.running -> {
-                Line(R.drawable.ic_pause, stringResource(R.string.link_stopped), strong = true)
-                Button(actions.start) { Text(stringResource(R.string.start_link)) }
+private fun FacePanel(shown: PiLive?, connected: Boolean, enlarge: () -> Unit, modifier: Modifier) {
+    val corner by animateDpAsState(if (connected) 48.dp else 24.dp, MaterialTheme.motionScheme.slowSpatialSpec(), label = "corner")
+    val colors = MaterialTheme.colorScheme
+    val front = if (connected) colors.onPrimaryContainer else colors.onSurfaceVariant
+    Surface(modifier, shape = RoundedCornerShape(corner), color = if (connected) colors.primaryContainer else colors.surfaceContainerHighest, contentColor = front) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            val face = shown?.face
+            if (face != null) {
+                PiScreen(
+                    face,
+                    shown.status?.let { "${it.face} ${it.text}" }?.trim()?.ifEmpty { null } ?: stringResource(R.string.pi_screen),
+                    front,
+                    Modifier.fillMaxWidth().clickable(onClickLabel = stringResource(R.string.full_screen), onClick = enlarge).padding(24.dp)
+                        .aspectRatio((face.bitmap.width.toFloat() / face.bitmap.height).coerceIn(0.5f, 4f))
+                        .alpha(if (connected) 1f else 0.5f),
+                )
+            } else {
+                Box(Modifier.fillMaxWidth().aspectRatio(2.05f), contentAlignment = Alignment.Center) {
+                    if (connected) LoadingIndicator(Modifier.size(64.dp)) else Kaomoji(Mood.BORED, color = front)
+                }
             }
-            pi == null -> Disconnected(live, saved, actions, diagnose)
-            else -> Connected(live, saved, pi, actions)
+            if (!connected && shown != null && shown.faceAt > 0) {
+                Text(stringResource(R.string.last_picture, clock(shown.faceAt)), Modifier.padding(bottom = 20.dp), style = MaterialTheme.typography.labelLarge)
+            }
         }
     }
 }
+
+@Composable
+private fun Facts(live: Live, saved: Saved, pi: PiLive?, actions: Actions, diagnose: () -> Unit, captures: (CaptureTab) -> Unit, modifier: Modifier) =
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(GAP)) {
+        when {
+            !live.running -> {
+                Group { row { Entry(it, stringResource(R.string.link_stopped), leading = { Seal(R.drawable.ic_pause) }) } }
+                Buttons { Action(R.string.start_link, R.drawable.ic_play, weight = Weight.MAIN, onClick = actions.start) }
+            }
+            pi == null -> Disconnected(live, saved, actions, diagnose)
+            else -> Connected(live, saved, pi, actions, captures)
+        }
+    }
 
 @Composable
 private fun Disconnected(live: Live, saved: Saved, actions: Actions, diagnose: () -> Unit) {
@@ -207,69 +184,75 @@ private fun Disconnected(live: Live, saved: Saved, actions: Actions, diagnose: (
         live.links.isEmpty() -> R.string.problem_no_link
         else -> R.string.problem_no_answer
     }
-    Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Line(R.drawable.ic_error, stringResource(R.string.not_connected), strong = true, tint = MaterialTheme.colorScheme.error)
-        Text(stringResource(problem), Modifier.padding(start = 36.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Group(modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
+        row { Entry(it, stringResource(R.string.not_connected), detail = stringResource(problem), leading = { Seal(R.drawable.ic_error, tone = Tone.BAD) }) }
     }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Buttons {
         when (problem) {
-            R.string.problem_permission -> Button(actions.allowNetwork) { Text(stringResource(R.string.allow_network)) }
-            R.string.problem_sharing_usb -> Button(actions.openSharing) { Text(stringResource(R.string.open_sharing)) }
-            else -> Button(actions.plugged) { Text(stringResource(R.string.just_plugged)) }
+            R.string.problem_permission -> Action(R.string.allow_network, R.drawable.ic_check, weight = Weight.MAIN, onClick = actions.allowNetwork)
+            R.string.problem_sharing_usb -> Action(R.string.open_sharing, R.drawable.ic_usb, weight = Weight.MAIN, onClick = actions.openSharing)
+            else -> Action(R.string.just_plugged, R.drawable.ic_usb, weight = Weight.MAIN, onClick = actions.plugged)
         }
-        OutlinedButton(diagnose) { Text(stringResource(R.string.find_problem)) }
+        Action(R.string.find_problem, R.drawable.ic_build, onClick = diagnose)
     }
 }
 
 @Composable
-private fun Connected(live: Live, saved: Saved, pi: PiLive, actions: Actions) {
+private fun Connected(live: Live, saved: Saved, pi: PiLive, actions: Actions, captures: (CaptureTab) -> Unit) {
+    val status = pi.status
+    if (status != null) {
+        val none = stringResource(R.string.no_value)
+        Tiles(
+            listOf(
+                { m -> Tile(R.drawable.ic_key, status.captures.toString(), stringResource(R.string.captures), m, Tone.ACCENT) { captures(CaptureTab.HANDSHAKES) } },
+                { m -> Tile(R.drawable.ic_wifi, status.aps.substringBefore(' ').ifBlank { none }, stringResource(R.string.access_points), m) { captures(CaptureTab.APS) } },
+                { m -> Tile(R.drawable.ic_antenna, status.channel.ifBlank { none }, stringResource(R.string.channel), m) },
+                { m -> Tile(R.drawable.ic_thermostat, status.temperature?.let { stringResource(R.string.degrees, it) } ?: none, stringResource(R.string.temperature), m) },
+            ),
+        )
+    }
     val (icon, text) = when (pi.transport) {
         Transport.USB -> R.drawable.ic_usb to R.string.link_usb
         Transport.BLUETOOTH -> R.drawable.ic_bluetooth to R.string.link_bluetooth
         Transport.NETWORK -> R.drawable.ic_wifi to R.string.link_network
     }
-    Line(icon, stringResource(text), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, strong = true, tint = MaterialTheme.colorScheme.primary)
-    if (pi.plain) {
-        Text(stringResource(R.string.plain_mode), color = MaterialTheme.colorScheme.onSurfaceVariant)
-    } else {
-        GpsLine(live, saved, pi, actions)
-    }
-    val status = pi.status ?: return
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        AnimatedContent(status.captures, label = "captures") { Count(it.toString(), stringResource(R.string.captures)) }
-        if (status.aps.isNotBlank()) Count(status.aps.substringBefore(' '), stringResource(R.string.access_points))
-        if (status.channel.isNotBlank()) Count(status.channel, stringResource(R.string.channel))
-        status.temperature?.let { Count(stringResource(R.string.degrees, it), stringResource(R.string.temperature)) }
+    Group {
+        row {
+            Entry(
+                it, stringResource(text), Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                detail = if (pi.plain) stringResource(R.string.plain_mode) else null,
+                leading = { Seal(icon, tone = Tone.GOOD) },
+            )
+        }
+        if (!pi.plain) row { Position(it, live, saved, pi, actions) }
     }
 }
 
 @Composable
-private fun GpsLine(live: Live, saved: Saved, pi: PiLive, actions: Actions) {
+private fun Position(shapes: androidx.compose.material3.ListItemShapes, live: Live, saved: Saved, pi: PiLive, actions: Actions) {
     val facts = actions.facts(pi.transport)
     val fix = live.fix
-    when {
-        !saved.settings.gps -> Line(R.drawable.ic_place, stringResource(R.string.gps_off))
-        !facts.gpsAllowed -> Row(verticalAlignment = Alignment.CenterVertically) {
-            Line(R.drawable.ic_place, stringResource(R.string.gps_denied), Modifier.weight(1f))
-            FilledTonalButton(actions.allowLocation) { Text(stringResource(R.string.allow)) }
-        }
-        !facts.gpsOn -> Row(verticalAlignment = Alignment.CenterVertically) {
-            Line(R.drawable.ic_place, stringResource(R.string.gps_disabled), Modifier.weight(1f))
-            FilledTonalButton(actions.openLocation) { Text(stringResource(R.string.turn_on)) }
-        }
-        fix == null -> Line(R.drawable.ic_place, stringResource(R.string.gps_searching))
-        pi.status?.gps == "ok" -> Line(
-            R.drawable.ic_place,
-            fix.accuracy?.let { stringResource(R.string.gps_sent_accuracy, it.toInt()) } ?: stringResource(R.string.gps_sent),
-        )
-        else -> Line(R.drawable.ic_place, stringResource(R.string.gps_sending))
+    val shared = pi.status?.gps == "ok"
+    val text = when {
+        !saved.settings.gps -> stringResource(R.string.gps_off)
+        !facts.gpsAllowed -> stringResource(R.string.gps_denied)
+        !facts.gpsOn -> stringResource(R.string.gps_disabled)
+        fix == null -> stringResource(R.string.gps_searching)
+        shared -> fix.accuracy?.let { stringResource(R.string.gps_sent_accuracy, it.toInt()) } ?: stringResource(R.string.gps_sent)
+        else -> stringResource(R.string.gps_sending)
     }
-}
-
-@Composable
-private fun Count(value: String, label: String) = Column(Modifier.semantics(mergeDescendants = true) {}) {
-    Text(value, style = MaterialTheme.typography.headlineSmall)
-    Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val fixIt: Pair<Int, () -> Unit>? = when {
+        !saved.settings.gps -> null
+        !facts.gpsAllowed -> R.string.allow to actions.allowLocation
+        !facts.gpsOn -> R.string.turn_on to actions.openLocation
+        else -> null
+    }
+    Entry(
+        shapes, text,
+        leading = { Seal(R.drawable.ic_place, tone = if (shared && fix != null && fixIt == null && saved.settings.gps) Tone.GOOD else Tone.PLAIN) },
+        trailing = fixIt?.let { (label, act) -> { FilledTonalButton(act) { Text(stringResource(label)) } } },
+        lines = 2,
+    )
 }
 
 // ---- start tracking
@@ -281,8 +264,12 @@ fun BootPanel(boot: Boot, live: Live, saved: Saved, actions: Actions, diagnose: 
         actions.watchLogs("system")
         onDispose { actions.watchLogs(null) }
     }
-    Column(Modifier.widthIn(max = 720.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-        Column {
+    val broken = boot.end == BootEnd.FAILED || boot.end == BootEnd.TIMEOUT
+    val colors = MaterialTheme.colorScheme
+    val front = if (broken) colors.onErrorContainer else colors.onPrimaryContainer
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(48.dp), color = if (broken) colors.errorContainer else colors.primaryContainer, contentColor = front) {
+        Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Kaomoji(if (broken) Mood.LOST else if (boot.end == BootEnd.READY) Mood.AWAKE else Mood.ASLEEP, color = front)
             Text(
                 stringResource(
                     when (boot.end) {
@@ -293,66 +280,57 @@ fun BootPanel(boot: Boot, live: Live, saved: Saved, actions: Actions, diagnose: 
                     },
                 ),
                 Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                style = MaterialTheme.typography.titleLarge,
+                style = MaterialTheme.typography.titleMedium,
             )
             if (boot.end == null || boot.end == BootEnd.FAILED) {
-                Text(duration(boot.seconds(now)), style = MaterialTheme.typography.displayLarge, color = MaterialTheme.colorScheme.primary)
+                Text(duration(boot.seconds(now)), style = MaterialTheme.typography.displaySmallEmphasized, maxLines = 1)
             }
             val typical = boot.typicalSeconds
+            if (boot.end == null) {
+                val wave = Modifier.fillMaxWidth()
+                val rest = front.copy(alpha = 0.25f)
+                if (typical == null || typical <= 0) LinearWavyProgressIndicator(wave, front, rest)
+                else LinearWavyProgressIndicator({ (boot.seconds(now).toFloat() / typical).coerceIn(0f, 1f) }, wave, front, rest)
+            }
             Text(
-                if (typical == null) stringResource(R.string.boot_no_estimate) else stringResource(R.string.boot_estimate, duration(typical)),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                when {
+                    boot.isLate(now) -> stringResource(R.string.boot_late)
+                    typical == null -> stringResource(R.string.boot_no_estimate)
+                    else -> stringResource(R.string.boot_estimate, duration(typical))
+                },
+                style = MaterialTheme.typography.bodyMedium,
             )
         }
-        Stages(boot)
-        if (boot.progress?.failed?.isNotEmpty() == true) {
-            Text(stringResource(R.string.boot_failed_units, boot.progress.failed.joinToString()), color = MaterialTheme.colorScheme.error)
-        }
-        if (boot.isLate(now)) Text(stringResource(R.string.boot_late))
-        if (live.logs.isNotEmpty()) {
-            Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
-                Column(Modifier.padding(16.dp)) {
-                    live.logs.takeLast(if (boot.end == BootEnd.FAILED) 20 else 6).forEach {
-                        Text(it.text, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    }
+    }
+    Stages(boot)
+    if (boot.progress?.failed?.isNotEmpty() == true) {
+        Text(stringResource(R.string.boot_failed_units, boot.progress.failed.joinToString()), Modifier.padding(horizontal = EDGE), color = colors.error)
+    }
+    if (live.logs.isNotEmpty()) {
+        Surface(Modifier.fillMaxWidth(), shape = BLOCK, color = colors.surfaceBright) {
+            Column(Modifier.padding(16.dp)) {
+                live.logs.takeLast(if (boot.end == BootEnd.FAILED) 20 else 6).forEach {
+                    Text(it.text, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
-        if (boot.end == null && saved.settings.keepAwake) Line(R.drawable.ic_schedule, stringResource(R.string.screen_kept_on))
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (boot.isLate(now) || boot.end == BootEnd.FAILED || boot.end == BootEnd.TIMEOUT) {
-                Button(diagnose) { Text(stringResource(R.string.find_problem)) }
-            }
-            OutlinedButton(actions.cancelBoot) { Text(stringResource(R.string.stop_following)) }
-        }
-        Spacer(Modifier.height(8.dp))
+    }
+    if (boot.end == null && saved.settings.keepAwake) {
+        Text(stringResource(R.string.screen_kept_on), Modifier.padding(horizontal = EDGE), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+    }
+    Buttons {
+        if (boot.isLate(now) || broken) Action(R.string.find_problem, R.drawable.ic_build, weight = Weight.MAIN, onClick = diagnose)
+        Action(R.string.stop_following, R.drawable.ic_close, onClick = actions.cancelBoot)
     }
 }
 
 @Composable
-private fun Stages(boot: Boot) = Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+private fun Stages(boot: Boot) = Group {
     val names = listOf(R.string.stage_pi, R.string.stage_link, R.string.stage_network, R.string.stage_services, R.string.stage_ready)
     BootStage.entries.forEachIndexed { i, stage ->
-        val done = stage in boot.reached
-        val current = !done && stage == boot.stage
-        Row(
-            Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
-                when {
-                    done -> Glyph(R.drawable.ic_check, stringResource(R.string.done), tint = MaterialTheme.colorScheme.primary)
-                    current && boot.end == BootEnd.FAILED -> Glyph(R.drawable.ic_error, stringResource(R.string.failed), tint = MaterialTheme.colorScheme.error)
-                    current && boot.end == null -> CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 3.dp)
-                }
-            }
-            Text(
-                stringResource(names[i]),
-                Modifier.weight(1f),
-                style = if (current) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge,
-                color = if (done || current) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        row { shapes ->
+            val done = stage in boot.reached
+            val current = !done && stage == boot.stage
             val progress = boot.progress
             val detail = when {
                 done -> boot.duration(stage)?.takeIf { it > 0 }?.let { duration(it) }
@@ -360,7 +338,20 @@ private fun Stages(boot: Boot) = Column(verticalArrangement = Arrangement.spaced
                     stringResource(R.string.services_count, progress.done, progress.total)
                 else -> null
             }
-            if (detail != null) Text(detail, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Entry(
+                shapes, stringResource(names[i]), enabled = done || current,
+                leading = {
+                    Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
+                        when {
+                            done -> Glyph(R.drawable.ic_check, stringResource(R.string.done), tint = MaterialTheme.colorScheme.primary)
+                            current && boot.end == BootEnd.FAILED -> Glyph(R.drawable.ic_error, stringResource(R.string.failed), tint = MaterialTheme.colorScheme.error)
+                            current && boot.end == null -> LoadingIndicator(Modifier.size(32.dp))
+                            else -> Glyph(R.drawable.ic_schedule, stringResource(R.string.waiting))
+                        }
+                    }
+                },
+                trailing = detail?.let { { Text(it, style = MaterialTheme.typography.labelLarge) } },
+            )
         }
     }
 }

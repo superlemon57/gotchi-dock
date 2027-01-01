@@ -81,7 +81,7 @@ class ScreensTest {
     @Test fun home() {
         show("home") { Home() }
         rule.onNodeWithText("Connected over USB").assertIsDisplayed()
-        rule.onNodeWithText("The Pi has the position, within 4 m").assertIsDisplayed()
+        rule.onNodeWithText("Position shared, ±4 m").assertIsDisplayed()
     }
 
     @Test fun homeDark() = show("home-dark", "night") { Home() }
@@ -131,7 +131,7 @@ class ScreensTest {
         rule.mainClock.advanceTimeBy(600)
         shot("boot")
         rule.onNodeWithText("61 of 94").assertExists()
-        rule.onNodeWithText("The screen stays on, because a locked phone may refuse the Pi.").assertExists()
+        rule.onNodeWithText("Screen stays on").assertExists()
     }
 
     @Test fun bootFailed() {
@@ -145,7 +145,7 @@ class ScreensTest {
         rule.waitForIdle()
         shot("capture-detail")
         rule.onNodeWithText("02:00:00:00:00:01").assertIsDisplayed()
-        rule.onNodeWithText("Delete from the Pi").performClick()
+        rule.onNodeWithText("Delete from the Pi").performScrollTo().performClick()
         rule.onNodeWithText("Delete this capture?").assertIsDisplayed()
     }
 
@@ -155,7 +155,7 @@ class ScreensTest {
         show("convert") { Root(connected, Sample.saved, Pairing.Closed, actions, Tab.CAPTURES) }
         rule.onNodeWithText("ExampleNet").performClick()
         rule.waitForIdle()
-        rule.onNodeWithText("Convert").performClick()
+        rule.onNodeWithText("Convert").performScrollTo().performClick()
         rule.waitForIdle()
         shot("convert")
         rule.onNodeWithText("hashcat 22000").assertIsDisplayed()
@@ -171,8 +171,46 @@ class ScreensTest {
         rule.onNodeWithText("ExampleNet").performClick()
         rule.waitForIdle()
         shot("ap-detail")
-        rule.onNodeWithText("Apple").assertIsDisplayed()
-        rule.onNodeWithText("Clients").assertIsDisplayed()
+        rule.onNodeWithText("Apple").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Clients").assertExists()
+    }
+
+    @Test fun notifications() {
+        var seen = 0
+        show("home-bell") { Root(connected.copy(events = Sample.events, unseen = 2), Sample.saved, Pairing.Closed, Actions(facts = Sample.facts, seen = { seen++ })) }
+        rule.onNodeWithContentDescription("New notifications: 2").performClick()
+        rule.waitForIdle()
+        shot("notifications")
+        assertEquals(1, seen)
+        rule.onNodeWithText("New capture. Yum!").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("02:00:00:00:00:01").assertIsDisplayed()
+    }
+
+    @Test fun notificationsEmpty() {
+        show("home") { Home() }
+        rule.onNodeWithContentDescription("Notifications").performClick()
+        rule.waitForIdle()
+        shot("notifications-empty")
+        rule.onNodeWithText("All quiet").assertIsDisplayed()
+    }
+
+    @Test fun captureFrench() {
+        show("captures-fr", "fr-night") { Root(connected, Sample.saved, Pairing.Closed, Sample.actions, Tab.CAPTURES) }
+        rule.onNodeWithText("ExampleNet").performClick()
+        rule.waitForIdle()
+        shot("capture-detail-fr")
+    }
+
+    @Test fun capturesOffline() = show("captures-offline") { Root(Live(running = true), Sample.saved, Pairing.Closed, Sample.actions, Tab.CAPTURES) }
+
+    @Test fun rogueChosen() {
+        show("rogue-chosen", "fr") {
+            Root(connected.copy(rogue = RogueState(false, null, true, portalAvailable = true)), Sample.saved, Pairing.Closed, Sample.actions, Tab.ROGUE)
+        }
+        rule.onNodeWithText("TestLab").performClick()
+        rule.waitForIdle()
+        shot("rogue-chosen")
     }
 
     @Test fun plugins() {
@@ -222,7 +260,7 @@ class ScreensTest {
             )
         }
         rule.onNodeWithText("Broadcasting TestLab").assertIsDisplayed()
-        rule.onNodeWithContentDescription("Stop the beacon").assertIsDisplayed()
+        rule.onNodeWithText("Stop").assertIsDisplayed()
     }
 
     @Test fun rogueTwin() {
@@ -270,7 +308,7 @@ class ScreensTest {
         }
         rule.onNodeWithText("Pair").assertIsNotEnabled()
         rule.onNodeWithText("Code").performTextInput("12a3456789")
-        rule.onNodeWithText("Pair").assertIsEnabled().performClick()
+        rule.onNodeWithText("Pair").assertIsEnabled().performScrollTo().performClick()
         assertEquals("123456", typed)
     }
 
@@ -309,6 +347,9 @@ object Sample {
     private val device = Device("0011223344556677", "testgotchi", tokenHash = "00", starts = listOf(128, 131, 140))
     val saved = Saved(listOf(device), Settings(enabled = true))
     val twoDevices = saved.copy(devices = listOf(device, Device("plain-192.0.2.7", "192.0.2.7", address = "192.0.2.7", web = true, pwnDroid = true)))
+
+    val events = Live().note(EventKind.LOST, device.id, device.name, DAY * 1000).note(EventKind.CONNECTED, device.id, device.name, DAY * 1000 + 60_000)
+        .note(EventKind.CAPTURE, device.id, "ExampleNet", DAY * 1000 + 120_000, "0000000000000001").events
 
     val status = PiStatus(
         "testgotchi", "(◕‿‿◕)", "Hi, I'm testgotchi.", "AUTO", "6", "12 (40)", "3 (27)", 27, 140, 47, 0.41, 750, "ok", "0.1.0",

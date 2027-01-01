@@ -7,9 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -20,9 +18,8 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -34,12 +31,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
@@ -66,7 +60,6 @@ fun Logs(live: Live, saved: Saved, actions: Actions) {
     var searching by rememberSaveable { mutableStateOf(false) }
     var wrap by rememberSaveable { mutableStateOf(true) }
     var menu by remember { mutableStateOf(false) }
-    var levels by remember { mutableStateOf(false) }
     var exporting by rememberSaveable { mutableStateOf(false) }
     var held by remember { mutableStateOf<List<LogLine>?>(null) }
 
@@ -88,74 +81,61 @@ fun Logs(live: Live, saved: Saved, actions: Actions) {
     }
     LaunchedEffect(lines.lastOrNull()?.id, follow) { if (follow && lines.isNotEmpty()) list.scrollToItem(lines.lastIndex) }
 
-    Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-        Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.logs), Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
-            IconButton({ searching = !searching; if (!searching) query = "" }) {
-                Glyph(if (searching) R.drawable.ic_close else R.drawable.ic_search, stringResource(if (searching) R.string.close_search else R.string.search))
-            }
-            IconButton({ held = if (held == null) live.logs else null }) {
-                Glyph(if (held == null) R.drawable.ic_pause else R.drawable.ic_play, stringResource(if (held == null) R.string.pause else R.string.resume))
-            }
+    Screen(
+        stringResource(R.string.logs),
+        actions = {
+            BarButton(
+                if (searching) R.drawable.ic_close else R.drawable.ic_search,
+                stringResource(if (searching) R.string.close_search else R.string.search),
+            ) { searching = !searching; if (!searching) query = "" }
+            BarButton(
+                if (held == null) R.drawable.ic_pause else R.drawable.ic_play,
+                stringResource(if (held == null) R.string.pause else R.string.resume), active = held != null,
+            ) { held = if (held == null) live.logs else null }
             Box {
-                IconButton({ menu = true }) { Glyph(R.drawable.ic_more, stringResource(R.string.more)) }
-                DropdownMenu(menu, { menu = false }) {
-                    DropdownMenuItem({ Text(stringResource(if (wrap) R.string.wrap_off else R.string.wrap_on)) }, { wrap = !wrap; menu = false })
-                    DropdownMenuItem({ Text(stringResource(R.string.export)) }, { exporting = true; menu = false }, enabled = lines.isNotEmpty())
+                BarButton(R.drawable.ic_more, stringResource(R.string.more)) { menu = true }
+                DropdownMenu(menu, { menu = false }, shape = MaterialTheme.shapes.large) {
+                    DropdownMenuItem({ Text(stringResource(if (wrap) R.string.wrap_off else R.string.wrap_on)) }, { wrap = !wrap; menu = false }, leadingIcon = { Glyph(R.drawable.ic_logs, null) })
+                    DropdownMenuItem({ Text(stringResource(R.string.export)) }, { exporting = true; menu = false }, leadingIcon = { Glyph(R.drawable.ic_download, null) }, enabled = lines.isNotEmpty())
                 }
             }
-        }
-        if (searching) {
-            OutlinedTextField(
-                query, { query = it.take(100) }, Modifier.fillMaxWidth().padding(horizontal = 24.dp),
-                placeholder = { Text(stringResource(R.string.search_logs)) }, singleLine = true, shape = MaterialTheme.shapes.extraLarge,
-            )
-        }
-        Row(
-            Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 24.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            SOURCES.forEach { (key, label) ->
-                FilterChip(source == key, { source = key; held = null; follow = true }, { Text(stringResource(label)) }, enabled = pi?.plain != true || key == "pwnagotchi")
-            }
-            Box {
-                TextButton({ levels = true }) { Text(stringResource(LEVELS.first { it.first == level }.second)) }
-                DropdownMenu(levels, { levels = false }) {
-                    LEVELS.forEach { (value, label) -> DropdownMenuItem({ Text(stringResource(label)) }, { level = value; levels = false }) }
-                }
-            }
-        }
-        if (lines.isEmpty()) {
-            Empty(
-                stringResource(
-                    when {
-                        pi == null && all.isEmpty() -> R.string.logs_offline
-                        all.isNotEmpty() -> R.string.search_none
-                        else -> R.string.logs_waiting
-                    },
-                ),
-            )
-            return@Column
-        }
-        Box(Modifier.weight(1f)) {
-            SelectionContainer {
-                val sideways = rememberScrollState()
-                LazyColumn(
-                    Modifier.fillMaxSize().then(if (wrap) Modifier else Modifier.horizontalScroll(sideways)),
-                    state = list,
-                    contentPadding = PaddingValues(horizontal = 24.dp, vertical = 8.dp),
-                ) {
-                    items(lines, key = LogLine::id, contentType = { it.level }) { LogRow(it, wrap) }
-                }
-            }
-            if (!follow) {
-                ExtendedFloatingActionButton(
-                    { follow = true; scope.launch { list.scrollToItem(lines.lastIndex) } },
-                    Modifier.align(Alignment.BottomEnd).padding(24.dp),
-                ) {
+        },
+        floating = {
+            if (!follow && lines.isNotEmpty()) {
+                ExtendedFloatingActionButton({ follow = true; scope.launch { list.scrollToItem(lines.lastIndex) } }) {
                     Glyph(R.drawable.ic_down, null)
                     Text(stringResource(R.string.latest), Modifier.padding(start = 8.dp))
+                }
+            }
+        },
+    ) { inner ->
+        Column(Modifier.fillMaxSize().padding(inner).padding(horizontal = EDGE), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Choice(
+                SOURCES.map { (key, label) -> Option(key, stringResource(label), enabled = pi?.plain != true || key == "pwnagotchi") },
+                source, Modifier.padding(top = 8.dp),
+            ) { source = it; held = null; follow = true }
+            if (searching) SearchField(query, stringResource(R.string.search_logs), limit = 100) { query = it }
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LEVELS.forEach { (value, label) -> FilterChip(level == value, { level = value }, { Text(stringResource(label)) }) }
+            }
+            if (lines.isEmpty()) {
+                when {
+                    pi == null && all.isEmpty() -> Empty(stringResource(R.string.logs_offline))
+                    all.isNotEmpty() -> Empty(stringResource(R.string.search_none), mood = Mood.SAD)
+                    else -> Empty(stringResource(R.string.logs_waiting), mood = Mood.LOOKING)
+                }
+                return@Column
+            }
+            Surface(Modifier.weight(1f).padding(bottom = 8.dp), BLOCK, MaterialTheme.colorScheme.surfaceBright) {
+                SelectionContainer {
+                    val sideways = rememberScrollState()
+                    LazyColumn(
+                        Modifier.fillMaxSize().then(if (wrap) Modifier else Modifier.horizontalScroll(sideways)),
+                        state = list,
+                        contentPadding = PaddingValues(16.dp),
+                    ) {
+                        items(lines, key = LogLine::id, contentType = { it.level }) { LogRow(it, wrap) }
+                    }
                 }
             }
         }

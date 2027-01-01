@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -30,7 +29,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -40,6 +39,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -103,9 +103,10 @@ private object Tiles {
 @Composable
 fun CaptureMap(captures: List<Capture>, saved: Saved, actions: Actions, modifier: Modifier = Modifier, open: (Capture) -> Unit) {
     if (!saved.settings.mapTiles) {
-        Column(modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Text(stringResource(R.string.map_off))
-            Button({ actions.settings { it.copy(mapTiles = true) } }) { Text(stringResource(R.string.load_map)) }
+        Column(modifier.fillMaxWidth(), Arrangement.spacedBy(24.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+            Kaomoji(Mood.LOOKING)
+            Text(stringResource(R.string.map_off), textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Action(R.string.load_map, R.drawable.ic_map, weight = Weight.MAIN) { actions.settings { it.copy(mapTiles = true) } }
         }
         return
     }
@@ -127,7 +128,7 @@ fun CaptureMap(captures: List<Capture>, saved: Saved, actions: Actions, modifier
             if (tile !in images) launch { Tiles.load(tile)?.let { images[tile] = it } }
         }
     }
-    Box(modifier.fillMaxWidth().heightIn(min = 220.dp).clipToBounds()) {
+    Box(modifier.fillMaxWidth().heightIn(min = 220.dp).clip(BLOCK)) {
         val label = pluralStringResource(R.plurals.map_description, captures.size, captures.size)
         val pin = MaterialTheme.colorScheme.primary
         val rim = MaterialTheme.colorScheme.onPrimary

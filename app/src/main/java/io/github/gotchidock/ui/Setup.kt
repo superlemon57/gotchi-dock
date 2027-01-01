@@ -1,29 +1,20 @@
 package io.github.gotchidock.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -37,11 +28,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.gotchidock.Check
 import io.github.gotchidock.Live
@@ -81,14 +72,17 @@ fun Setup(live: Live, saved: Saved, pairing: Pairing, actions: Actions, canLeave
     }
     BackHandler(page != Page.WAY || canLeave) { if (page == Page.WAY || page == Page.POSITION) done() else back() }
     LaunchedEffect(pairing) { if (pairing is Pairing.Done) page = Page.POSITION }
-    Column(
-        Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(vertical = 16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Readable(spacing = 20) {
-            if (page != Page.WAY || canLeave) {
-                Back { if (page == Page.WAY || page == Page.POSITION) done() else back() }
-            }
+    val leave = { if (page == Page.WAY || page == Page.POSITION) done() else back() }
+    val title = when (page) {
+        Page.WAY -> R.string.setup_way
+        Page.CONNECT -> R.string.setup_connect
+        Page.PLUGIN -> R.string.setup_plugin
+        Page.PAIR -> R.string.setup_pair
+        Page.PLAIN -> R.string.setup_plain
+        Page.POSITION -> R.string.setup_position
+    }
+    Arrive(page) {
+        ScrollScreen(stringResource(title), leave.takeIf { page != Page.WAY || canLeave }) {
             when (page) {
                 Page.WAY -> ChooseWay {
                     way = it
@@ -106,24 +100,24 @@ fun Setup(live: Live, saved: Saved, pairing: Pairing, actions: Actions, canLeave
     }
 }
 
+/** A large face at the top of a step. */
 @Composable
-private fun Title(text: Int) = Text(stringResource(text), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge)
+private fun Hero(mood: String) = Box(Modifier.fillMaxWidth().padding(vertical = 24.dp), contentAlignment = Alignment.Center) { Kaomoji(mood) }
 
 @Composable
 private fun ChooseWay(choose: (Transport) -> Unit) {
-    Title(R.string.setup_way)
-    listOf(
-        Triple(Transport.USB, R.drawable.ic_usb, R.string.way_usb to R.string.way_usb_detail),
-        Triple(Transport.BLUETOOTH, R.drawable.ic_bluetooth, R.string.way_bluetooth to R.string.way_bluetooth_detail),
-        Triple(Transport.NETWORK, R.drawable.ic_wifi, R.string.way_network to R.string.way_network_detail),
-    ).forEach { (way, icon, texts) ->
-        Surface({ choose(way) }, Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-            Row(Modifier.padding(24.dp), horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
-                Glyph(icon, null, Modifier.size(32.dp), MaterialTheme.colorScheme.primary)
-                Column {
-                    Text(stringResource(texts.first), style = MaterialTheme.typography.titleLarge)
-                    Text(stringResource(texts.second), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+    Hero(Mood.LOOKING)
+    Group {
+        listOf(
+            Triple(Transport.USB, R.drawable.ic_usb, R.string.way_usb to R.string.way_usb_detail),
+            Triple(Transport.BLUETOOTH, R.drawable.ic_bluetooth, R.string.way_bluetooth to R.string.way_bluetooth_detail),
+            Triple(Transport.NETWORK, R.drawable.ic_wifi, R.string.way_network to R.string.way_network_detail),
+        ).forEach { (way, icon, texts) ->
+            row {
+                Entry(
+                    it, stringResource(texts.first), detail = stringResource(texts.second), onClick = { choose(way) },
+                    leading = { Seal(icon, tone = Tone.GOOD) }, trailing = { Glyph(R.drawable.ic_forward, null) },
+                )
             }
         }
     }
@@ -134,7 +128,6 @@ private fun Connect(live: Live, way: Transport, actions: Actions, next: () -> Un
     rememberNow()
     val facts = actions.facts(way)
     val steps = diagnose(facts).filter { it.check in setOf(Check.PERMISSION, Check.USB, Check.SHARING) }
-    Title(R.string.setup_connect)
     Text(
         stringResource(
             when (way) {
@@ -144,19 +137,18 @@ private fun Connect(live: Live, way: Transport, actions: Actions, next: () -> Un
             },
         ),
     )
-    steps.forEach { StepRow(it, way, facts.usbOther, actions) }
-    if (way == Transport.USB && live.boot == null && !facts.usbPi) {
-        FilledTonalButton(actions.plugged) { Text(stringResource(R.string.just_plugged)) }
-    }
+    Group { steps.forEach { step -> row { StepEntry(it, step, way, facts.usbOther, actions) } } }
     live.boot?.let { if (it.end == null) Text(stringResource(R.string.boot_elapsed, duration(it.seconds(rememberNow())))) }
-    Button(next, enabled = steps.all { it.result == Result.OK }) { Text(stringResource(R.string.next)) }
+    Buttons {
+        if (way == Transport.USB && live.boot == null && !facts.usbPi) Action(R.string.just_plugged, R.drawable.ic_usb, onClick = actions.plugged)
+        Action(R.string.next, R.drawable.ic_forward, weight = Weight.MAIN, enabled = steps.all { it.result == Result.OK }, onClick = next)
+    }
 }
 
 @Composable
 private fun InstallPlugin(way: Transport, actions: Actions, plain: () -> Unit, next: () -> Unit) {
-    Title(R.string.setup_plugin)
     Text(stringResource(R.string.setup_plugin_detail))
-    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+    Surface(shape = BLOCK, color = MaterialTheme.colorScheme.surfaceBright) {
         SelectionContainer {
             Text(
                 INSTALL + if (way == Transport.NETWORK) "\n\n# config.toml\nmain.plugins.gotchidock.listen = true" else "",
@@ -164,11 +156,14 @@ private fun InstallPlugin(way: Transport, actions: Actions, plain: () -> Unit, n
             )
         }
     }
-    OutlinedButton({ actions.copy(INSTALL, false) }) { Text(stringResource(R.string.copy_commands)) }
-    Button(next) { Text(stringResource(R.string.plugin_installed)) }
-    TextButton(plain) { Text(stringResource(R.string.use_without_plugin)) }
+    Buttons {
+        Action(R.string.copy_commands, R.drawable.ic_copy) { actions.copy(INSTALL, false) }
+        Action(R.string.use_without_plugin, R.drawable.ic_close, onClick = plain)
+        Action(R.string.plugin_installed, R.drawable.ic_check, weight = Weight.MAIN, onClick = next)
+    }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun Pair(way: Transport, pairing: Pairing, actions: Actions) {
     DisposableEffect(Unit) {
@@ -181,10 +176,9 @@ private fun Pair(way: Transport, pairing: Pairing, actions: Actions) {
     var code by rememberSaveable { mutableStateOf("") }
     var address by rememberSaveable { mutableStateOf("") }
     LaunchedEffect(pairing) { if (pairing !is Pairing.NeedsCode) code = "" }
-    Title(R.string.setup_pair)
     if (way == Transport.NETWORK && pairing == Pairing.Waiting) {
-        OutlinedTextField(address, { address = it.trim().take(253) }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.pi_address)) }, singleLine = true)
-        Button({ actions.setPairingAddress(address) }, enabled = PlainWeb.isHost(address)) { Text(stringResource(R.string.connect)) }
+        OutlinedTextField(address, { address = it.trim().take(253) }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.pi_address)) }, singleLine = true, shape = MaterialTheme.shapes.large)
+        Buttons { Action(R.string.connect, R.drawable.ic_link, weight = Weight.MAIN, enabled = PlainWeb.isHost(address)) { actions.setPairingAddress(address) } }
     }
     val message = when (pairing) {
         Pairing.Closed, Pairing.Waiting -> stringResource(R.string.pair_waiting)
@@ -197,23 +191,26 @@ private fun Pair(way: Transport, pairing: Pairing, actions: Actions) {
         is Pairing.Done -> stringResource(R.string.pair_done, pairing.name)
     }
     val bad = pairing is Pairing.WrongCode || pairing is Pairing.Locked || pairing == Pairing.Refused || pairing == Pairing.Expired
+    Hero(if (bad) Mood.SAD else if (pairing is Pairing.NeedsCode) Mood.AWAKE else Mood.LOOKING)
     Text(
         message,
-        Modifier.semantics { liveRegion = LiveRegionMode.Assertive },
+        Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Assertive },
+        textAlign = TextAlign.Center,
         style = MaterialTheme.typography.bodyLarge,
         color = if (bad) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
     )
     if (pairing is Pairing.NeedsCode) {
         OutlinedTextField(
-            code, { code = it.filter(Char::isDigit).take(6) },
+            code, { code = it.filter(Char::isDigit).take(6) }, Modifier.fillMaxWidth(),
             label = { Text(stringResource(R.string.code)) },
-            textStyle = MaterialTheme.typography.displaySmall.copy(fontFamily = FontFamily.Monospace),
+            textStyle = MaterialTheme.typography.displaySmall.copy(fontFamily = FontFamily.Monospace, textAlign = TextAlign.Center),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
             singleLine = true,
+            shape = MaterialTheme.shapes.large,
         )
-        Button({ actions.submitCode(code) }, enabled = code.length == 6) { Text(stringResource(R.string.pair)) }
+        Buttons { Action(R.string.pair, R.drawable.ic_link, weight = Weight.MAIN, enabled = code.length == 6) { actions.submitCode(code) } }
     } else if (!bad && pairing !is Pairing.Done) {
-        CircularProgressIndicator()
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { LoadingIndicator(Modifier.size(64.dp)) }
     }
 }
 
@@ -227,11 +224,10 @@ private fun Plain(actions: Actions, done: () -> Unit) {
     var searching by remember { mutableStateOf(false) }
     var missed by remember { mutableStateOf(false) }
     var asking by rememberSaveable { mutableStateOf<Boolean?>(null) }
-    Title(R.string.setup_plain)
     Text(stringResource(R.string.setup_plain_detail))
-    OutlinedTextField(address, { address = it.trim().take(253) }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.pi_address)) }, singleLine = true)
-    OutlinedButton(
-        {
+    OutlinedTextField(address, { address = it.trim().take(253) }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.pi_address)) }, singleLine = true, shape = MaterialTheme.shapes.large)
+    Buttons {
+        Action(if (searching) R.string.searching else R.string.find_address, R.drawable.ic_search, busy = searching) {
             searching = true
             scope.launch {
                 val found = actions.findWeb()
@@ -239,14 +235,15 @@ private fun Plain(actions: Actions, done: () -> Unit) {
                 if (found != null) address = found
                 searching = false
             }
-        },
-        enabled = !searching,
-    ) { Text(stringResource(if (searching) R.string.searching else R.string.find_address)) }
-    if (missed) Text(stringResource(R.string.find_failed), color = MaterialTheme.colorScheme.error)
-    OutlinedTextField(user, { user = it.take(100) }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.web_user)) }, singleLine = true)
-    OutlinedSecureTextField(password, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.web_password)) })
-    Button({ asking = false }, enabled = PlainWeb.isHost(address)) { Text(stringResource(R.string.use_web)) }
-    OutlinedButton({ asking = true }, enabled = PlainWeb.isHost(address)) { Text(stringResource(R.string.use_pwndroid)) }
+        }
+    }
+    if (missed) Problem(R.string.find_failed)
+    OutlinedTextField(user, { user = it.take(100) }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.web_user)) }, singleLine = true, shape = MaterialTheme.shapes.large)
+    OutlinedSecureTextField(password, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.web_password)) }, shape = MaterialTheme.shapes.large)
+    Buttons {
+        Action(R.string.use_web, R.drawable.ic_public, weight = Weight.MAIN, enabled = PlainWeb.isHost(address)) { asking = false }
+        Action(R.string.use_pwndroid, R.drawable.ic_place, enabled = PlainWeb.isHost(address)) { asking = true }
+    }
     asking?.let { pwnDroid ->
         Confirm(
             stringResource(R.string.plain_question),
@@ -263,13 +260,14 @@ private fun Plain(actions: Actions, done: () -> Unit) {
 private fun Position(saved: Saved, actions: Actions, way: Transport, done: () -> Unit) {
     rememberNow()
     val allowed = actions.facts(way).gpsAllowed
-    Title(R.string.setup_position)
     Text(stringResource(R.string.setup_position_detail, saved.device?.name.orEmpty()))
     if (allowed) {
-        Line(R.drawable.ic_check, stringResource(R.string.position_allowed), tint = MaterialTheme.colorScheme.primary)
-        Button(done) { Text(stringResource(R.string.finish)) }
+        Group { row { Entry(it, stringResource(R.string.position_allowed), leading = { Seal(R.drawable.ic_check, tone = Tone.GOOD) }) } }
+        Buttons { Action(R.string.finish, R.drawable.ic_face, weight = Weight.MAIN, onClick = done) }
     } else {
-        Button(actions.allowLocation) { Text(stringResource(R.string.allow_location)) }
-        TextButton({ actions.settings { it.copy(gps = false) }; done() }) { Text(stringResource(R.string.without_position)) }
+        Buttons {
+            Action(R.string.without_position, R.drawable.ic_close) { actions.settings { it.copy(gps = false) }; done() }
+            Action(R.string.allow_location, R.drawable.ic_place, weight = Weight.MAIN, onClick = actions.allowLocation)
+        }
     }
 }

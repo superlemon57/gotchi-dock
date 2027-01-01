@@ -42,6 +42,7 @@ import io.github.gotchidock.link.objects
 import io.github.gotchidock.link.raw
 import io.github.gotchidock.link.text
 import io.github.gotchidock.link.unhex
+import io.github.gotchidock.ui.title
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -99,6 +100,9 @@ data class Live(
     val lastCapture: Capture? = null,
     val rogue: RogueState? = null,
     val wifi: WifiScan? = null,
+    /** Newest first. */
+    val events: List<Event> = emptyList(),
+    val unseen: Int = 0,
 )
 
 /** The link, the position and everything received. One instance, alive while [DockService] runs. */
@@ -152,7 +156,7 @@ class Dock(private val context: Context, val store: Store) {
         bootSessions.clear()
         _pairing.value = Pairing.Closed
         _live.update {
-            Live(last = it.last + it.pis)
+            Live(last = it.last + it.pis, events = it.events, unseen = it.unseen)
         }
     }
 
@@ -213,7 +217,22 @@ class Dock(private val context: Context, val store: Store) {
 
     // ---- start tracking
 
-    private fun boot(change: Boot.() -> Boot) = _live.update { it.copy(boot = it.boot?.change()) }
+    private fun boot(change: Boot.() -> Boot) = _live.update {
+        val next = it.boot?.change()
+        val broke = next?.end != it.boot?.end && (next?.end == BootEnd.FAILED || next?.end == BootEnd.TIMEOUT)
+        val live = it.copy(boot = next)
+        if (broke) live.news(EventKind.BOOT_FAILED, store.saved.value.device?.id) else live
+    }
+
+    private fun Live.news(kind: EventKind, id: String?): Live {
+        // A device the user just removed is not news.
+        val device = store.saved.value.devices.firstOrNull { it.id == id } ?: return this
+        return note(kind, device.id, device.name, System.currentTimeMillis())
+    }
+
+    fun seen() = _live.update { it.copy(unseen = 0) }
+
+    fun clearEvents() = _live.update { it.copy(events = emptyList(), unseen = 0) }
 
     private fun follow(complete: Boolean) {
         val typical = store.saved.value.device?.typicalStart
@@ -269,7 +288,8 @@ class Dock(private val context: Context, val store: Store) {
             val transport = links.firstOrNull { it.address == session.local }?.transport ?: Transport.NETWORK
             _live.update {
                 val old = it.last[id]
-                it.copy(pis = it.pis + (id to PiLive(transport, status = old?.status, face = null)))
+                val live = it.copy(pis = it.pis + (id to PiLive(transport, status = old?.status, face = null)))
+                if (id in it.pis) live else live.news(EventKind.CONNECTED, id)
             }
             val saved = store.saved.value
             if (_live.value.pis[saved.device?.id] == null) store.update { it.copy(current = id) }
@@ -286,7 +306,7 @@ class Dock(private val context: Context, val store: Store) {
             }
             if (!sessions.remove(id, session)) return
             _live.update {
-                val gone = it.copy(pis = it.pis - id, last = it.last + listOfNotNull(it.pis[id]?.let { p -> id to p }))
+                val gone = it.copy(pis = it.pis - id, last = it.last + listOfNotNull(it.pis[id]?.let { p -> id to p })).news(EventKind.LOST, id)
                 if (id == store.saved.value.device?.id) gone.copy(rogue = null, wifi = null) else gone
             }
             requests.values.filter { it.session === session }.forEach { it.answer.cancel() }
@@ -314,12 +334,13 @@ class Dock(private val context: Context, val store: Store) {
                     if (id != store.saved.value.device?.id) return
                     _live.update {
                         val known = it.captures?.any { c -> c.id == item.id } == true
-                        it.copy(
+                        val live = it.copy(
                             captures = it.captures?.let { list -> (listOf(item) + list.filter { c -> c.id != item.id }).take(MAX_CAPTURES) },
                             capturesTotal = it.capturesTotal + if (known) 0 else 1,
                             newCapture = it.newCapture + if (known) 0 else 1,
                             lastCapture = if (known) it.lastCapture else item,
                         )
+                        if (known) live else live.note(EventKind.CAPTURE, id, item.title(), System.currentTimeMillis(), item.id)
                     }
                 }
                 "log" -> if (id == store.saved.value.device?.id || session.role == "boot") addLogs(LogBatch.of(message))
@@ -580,10 +601,11 @@ class Dock(private val context: Context, val store: Store) {
                     if (face != null && !sessions.containsKey(device.id)) {
                         _live.update {
                             val old = it.pis[device.id] ?: PiLive(transportOf(device), plain = true)
-                            it.copy(
+                            val live = it.copy(
                                 pis = it.pis + (device.id to old.copy(face = face, faceAt = System.currentTimeMillis())),
                                 webProblem = null,
                             )
+                            if (device.id in it.pis) live else live.news(EventKind.CONNECTED, device.id)
                         }
                         ready(device.id)
                     }
@@ -592,7 +614,10 @@ class Dock(private val context: Context, val store: Store) {
                     _live.update {
                         val lost = it.pis[device.id]
                         if (sessions.containsKey(device.id)) it
-                        else it.copy(pis = it.pis - device.id, webProblem = problem, last = it.last + listOfNotNull(lost?.let { p -> device.id to p }))
+                        else {
+                            val live = it.copy(pis = it.pis - device.id, webProblem = problem, last = it.last + listOfNotNull(lost?.let { p -> device.id to p }))
+                            if (lost == null) live else live.news(EventKind.LOST, device.id)
+                        }
                     }
                 }
                 delay(2000)

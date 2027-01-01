@@ -2,28 +2,17 @@ package io.github.gotchidock.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Switch
+import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -37,7 +26,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.gotchidock.Check
 import io.github.gotchidock.Live
@@ -51,65 +43,58 @@ import io.github.gotchidock.diagnose
 import io.github.gotchidock.link.Transport
 
 @Composable
-fun DeviceSection(live: Live, saved: Saved, actions: Actions, add: () -> Unit, diagnose: () -> Unit, plugins: () -> Unit) {
-    val pi = live.pis[saved.device?.id]
-    val online = pi != null && !pi.plain
+private fun version(): String {
+    val context = LocalContext.current
+    return remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty() }
+}
+
+@Composable
+private fun DeviceSection(live: Live, saved: Saved, actions: Actions, add: () -> Unit, diagnose: () -> Unit, plugins: () -> Unit) {
+    val current = live.pis[saved.device?.id]
+    val online = current != null && !current.plain
     var removing by rememberSaveable { mutableStateOf<String?>(null) }
-    Heading(stringResource(R.string.devices), Modifier.padding(top = 8.dp))
-    saved.devices.forEach { device ->
-        val pi = live.pis[device.id]
-        Row(
-            Modifier.fillMaxWidth().selectable(device.id == saved.device?.id, role = Role.RadioButton) { actions.select(device.id) }
-                .padding(vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            RadioButton(device.id == saved.device?.id, null, Modifier.padding(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(device.name, style = MaterialTheme.typography.titleMedium)
-                Text(
-                    stringResource(
-                        when (pi?.transport) {
-                            Transport.USB -> R.string.link_usb
-                            Transport.BLUETOOTH -> R.string.link_bluetooth
-                            Transport.NETWORK -> R.string.link_network
-                            null -> R.string.not_connected
-                        },
-                    ),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                if (device.plain) {
-                    Text(stringResource(if (device.pwnDroid) R.string.plain_pwndroid else R.string.plain_web), color = MaterialTheme.colorScheme.error)
-                }
-            }
-            IconButton({ removing = device.id }) { Glyph(R.drawable.ic_delete, stringResource(R.string.remove_device, device.name)) }
-        }
-    }
     var askingPassive by rememberSaveable { mutableStateOf(false) }
-    // A two-by-two grid so the four buttons share one width and line up in columns.
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Button(add, Modifier.weight(1f)) { Text(stringResource(R.string.add_device)) }
-            OutlinedButton(diagnose, Modifier.weight(1f)) { Text(stringResource(R.string.find_problem)) }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            OutlinedButton({ askingPassive = true }, Modifier.weight(1f), enabled = online) {
-                Glyph(R.drawable.ic_pause, null, Modifier.size(18.dp))
-                Text(stringResource(R.string.passive_mode), Modifier.padding(start = 8.dp))
+    Group(title = R.string.devices) {
+        saved.devices.forEach { device ->
+            row {
+                val pi = live.pis[device.id]
+                val chosen = device.id == saved.device?.id
+                val link = stringResource(
+                    when (pi?.transport) {
+                        Transport.USB -> R.string.link_usb
+                        Transport.BLUETOOTH -> R.string.link_bluetooth
+                        Transport.NETWORK -> R.string.link_network
+                        null -> R.string.not_connected
+                    },
+                )
+                Entry(
+                    it, device.name,
+                    Modifier.semantics {
+                        role = Role.RadioButton
+                        selected = chosen
+                    },
+                    detail = link,
+                    onClick = { actions.select(device.id) },
+                    leading = { Seal(if (chosen) R.drawable.ic_check else R.drawable.ic_face, tone = if (chosen) Tone.GOOD else Tone.PLAIN) },
+                    trailing = { BarButton(R.drawable.ic_delete, stringResource(R.string.remove_device, device.name)) { removing = device.id } },
+                    below = if (!device.plain) null else ({
+                        Text(stringResource(if (device.pwnDroid) R.string.plain_pwndroid else R.string.plain_web), color = MaterialTheme.colorScheme.error)
+                    }),
+                )
             }
-            OutlinedButton(plugins, Modifier.weight(1f), enabled = online) {
-                Glyph(R.drawable.ic_plugins, null, Modifier.size(18.dp))
-                Text(stringResource(R.string.plugins), Modifier.padding(start = 8.dp))
-            }
         }
+        row { Entry(it, stringResource(R.string.add_device), onClick = add, leading = { Seal(R.drawable.ic_add) }) }
+    }
+    Group {
+        row { Entry(it, stringResource(R.string.plugins), onClick = plugins, enabled = online, leading = { Seal(R.drawable.ic_plugins) }, trailing = { Glyph(R.drawable.ic_forward, null) }) }
+        row { Entry(it, stringResource(R.string.passive_mode), onClick = { askingPassive = true }, enabled = online, leading = { Seal(R.drawable.ic_pause) }) }
+        row { Entry(it, stringResource(R.string.find_problem), onClick = diagnose, leading = { Seal(R.drawable.ic_build) }, trailing = { Glyph(R.drawable.ic_forward, null) }) }
     }
     if (askingPassive) {
         Confirm(
             stringResource(R.string.passive_question), stringResource(R.string.passive_detail),
             stringResource(R.string.passive_mode), dismiss = { askingPassive = false },
-        ) {
-            askingPassive = false
-            actions.command("passive")
-        }
+        ) { actions.command("passive") }
     }
     removing?.let { id ->
         Confirm(
@@ -126,47 +111,51 @@ fun Diagnosis(live: Live, saved: Saved, actions: Actions, way: Transport, choose
     rememberNow()
     val facts = actions.facts(way)
     val steps = diagnose(facts)
-    val report = report(steps, way, live, saved, actions.phone())
-    Column(
-        Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+    val report = report(steps, way, live, saved, actions.phone(), version())
+    ScrollScreen(
+        stringResource(R.string.diagnosis), close,
+        actions = { BarButton(R.drawable.ic_copy, stringResource(R.string.copy_report)) { actions.copy(report, false) } },
     ) {
-        Readable(spacing = 20) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Back(close)
-                ScreenTitle(stringResource(R.string.diagnosis))
-            }
-            Ways(way, choose)
-            steps.forEach { StepRow(it, way, facts.usbOther, actions) }
-            HorizontalDivider()
-            Heading(stringResource(R.string.known_causes))
+        Choice(
+            listOf(
+                Option(Transport.USB, stringResource(R.string.way_usb), R.drawable.ic_usb),
+                Option(Transport.BLUETOOTH, stringResource(R.string.way_bluetooth), R.drawable.ic_bluetooth),
+                Option(Transport.NETWORK, stringResource(R.string.way_network), R.drawable.ic_wifi),
+            ),
+            way, change = choose,
+        )
+        Group { steps.forEach { step -> row { StepEntry(it, step, way, facts.usbOther, actions) } } }
+        Group(title = R.string.known_causes) {
             if (way == Transport.USB) {
-                Text(stringResource(R.string.cause_locked))
-                Text(stringResource(R.string.cause_dwc2))
-                TextButton({ actions.openLink("https://github.com/raspberrypi/linux/issues/7829") }) { Text(stringResource(R.string.cause_dwc2_link)) }
+                row { Cause(it, R.string.cause_locked) }
+                row {
+                    Cause(it, R.string.cause_dwc2) {
+                        TextButton({ actions.openLink("https://github.com/raspberrypi/linux/issues/7829") }) { Text(stringResource(R.string.cause_dwc2_link)) }
+                    }
+                }
             }
-            if (way == Transport.BLUETOOTH) Text(stringResource(R.string.cause_bluetooth))
-            Text(stringResource(R.string.cause_vpn))
-            Text(stringResource(R.string.cause_network_permission))
-            OutlinedButton({ actions.copy(report, false) }) { Text(stringResource(R.string.copy_report)) }
+            if (way == Transport.BLUETOOTH) row { Cause(it, R.string.cause_bluetooth) }
+            row { Cause(it, R.string.cause_vpn) }
+            row { Cause(it, R.string.cause_network_permission) }
         }
     }
 }
 
 @Composable
-fun Ways(way: Transport, choose: (Transport) -> Unit) = FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-    listOf(Transport.USB to R.string.way_usb, Transport.BLUETOOTH to R.string.way_bluetooth, Transport.NETWORK to R.string.way_network)
-        .forEach { (value, label) -> FilterChip(way == value, { choose(value) }, { Text(stringResource(label)) }) }
+private fun Cause(shapes: ListItemShapes, text: Int, more: @Composable () -> Unit = {}) = SegmentedListItem(shapes, Modifier.fillMaxWidth(), colors = ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.surfaceBright)) {
+    Column {
+        Text(stringResource(text), style = MaterialTheme.typography.bodyMedium)
+        more()
+    }
 }
 
 @Composable
-fun StepRow(step: Step, way: Transport, usbOther: Boolean, actions: Actions) {
-    val colors = MaterialTheme.colorScheme
-    val (icon, state, tint) = when (step.result) {
-        Result.OK -> Triple(R.drawable.ic_check, R.string.done, colors.primary)
-        Result.FAILED -> Triple(R.drawable.ic_error, R.string.failed, colors.error)
-        Result.WAITING -> Triple(R.drawable.ic_schedule, R.string.waiting, colors.tertiary)
-        Result.UNKNOWN -> Triple(R.drawable.ic_remove, R.string.not_checked, colors.onSurfaceVariant)
+fun StepEntry(shapes: ListItemShapes, step: Step, way: Transport, usbOther: Boolean, actions: Actions) {
+    val (icon, state, tone) = when (step.result) {
+        Result.OK -> Triple(R.drawable.ic_check, R.string.done, Tone.GOOD)
+        Result.FAILED -> Triple(R.drawable.ic_error, R.string.failed, Tone.BAD)
+        Result.WAITING -> Triple(R.drawable.ic_schedule, R.string.waiting, Tone.ACCENT)
+        Result.UNKNOWN -> Triple(R.drawable.ic_remove, R.string.not_checked, Tone.PLAIN)
     }
     val name = when (step.check) {
         Check.SERVICE -> R.string.check_service
@@ -199,25 +188,19 @@ fun StepRow(step: Step, way: Transport, usbOther: Boolean, actions: Actions) {
         Remedy.OPEN_LOCATION -> R.string.open_location to actions.openLocation
         else -> null
     }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        Glyph(icon, stringResource(state), Modifier.size(24.dp), tint)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                stringResource(name),
-                style = MaterialTheme.typography.titleMedium,
-                color = if (step.result == Result.UNKNOWN) colors.onSurfaceVariant else colors.onSurface,
-            )
-            if (step.result == Result.FAILED || step.result == Result.WAITING) {
-                if (advice != null) Text(stringResource(advice), color = colors.onSurfaceVariant)
-                if (action != null) FilledTonalButton(action.second) { Text(stringResource(action.first)) }
-            }
-        }
-    }
+    val open = step.result == Result.FAILED || step.result == Result.WAITING
+    Entry(
+        shapes, stringResource(name),
+        detail = if (open && advice != null) stringResource(advice) else null,
+        leading = { Seal(icon, stringResource(state), tone) },
+        lines = 2,
+        below = if (open && action != null) ({ FilledTonalButton(action.second) { Text(stringResource(action.first)) } }) else null,
+    )
 }
 
 /** Contains no position, address, name or secret. */
-fun report(steps: List<Step>, way: Transport, live: Live, saved: Saved, phone: String): String = buildString {
-    appendLine("Gotchi Dock 0.1.0")
+fun report(steps: List<Step>, way: Transport, live: Live, saved: Saved, phone: String, version: String): String = buildString {
+    appendLine("Gotchi Dock $version")
     appendLine(phone)
     appendLine("way: $way, links: ${live.links.sorted()}, usb: ${if (live.usbPi) "pi" else if (live.usbOther) "other" else "none"}")
     appendLine("devices: ${saved.devices.count { !it.plain }} paired, ${saved.devices.count { it.plain }} plain")
@@ -229,67 +212,65 @@ fun report(steps: List<Step>, way: Transport, live: Live, saved: Saved, phone: S
 @Composable
 fun SettingsScreen(live: Live, saved: Saved, actions: Actions, add: () -> Unit, diagnose: () -> Unit, plugins: () -> Unit) {
     val s = saved.settings
-    Column(
-        Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Readable(spacing = 12) {
-            ScreenTitle(stringResource(R.string.settings))
-            DeviceSection(live, saved, actions, add, diagnose, plugins)
-            Heading(stringResource(R.string.settings_link), Modifier.padding(top = 8.dp))
-            Toggle(R.string.set_link, null, s.enabled) { if (it) actions.start() else actions.stop() }
-            Toggle(R.string.set_network, R.string.set_network_detail, s.network) { on -> actions.settings { it.copy(network = on) } }
-            Toggle(R.string.set_awake, null, s.keepAwake) { on -> actions.settings { it.copy(keepAwake = on) } }
-            Heading(stringResource(R.string.settings_position), Modifier.padding(top = 8.dp))
-            Toggle(R.string.set_gps, R.string.set_gps_detail, s.gps) { on -> actions.settings { it.copy(gps = on) } }
+    val context = LocalContext.current
+    val canLock = remember { biometricAvailable(context) }
+    fun GroupScope.toggle(title: Int, detail: Int?, icon: Int, on: Boolean, change: (Boolean) -> Unit) =
+        row { SwitchEntry(it, stringResource(title), icon, on, detail?.let { d -> stringResource(d) }, change = change) }
+    ScrollScreen(stringResource(R.string.settings)) {
+        DeviceSection(live, saved, actions, add, diagnose, plugins)
+        Group(title = R.string.settings_link) {
+            toggle(R.string.set_link, null, R.drawable.ic_link, s.enabled) { if (it) actions.start() else actions.stop() }
+            toggle(R.string.set_network, R.string.set_network_detail, R.drawable.ic_wifi, s.network) { on -> actions.settings { it.copy(network = on) } }
+            toggle(R.string.set_awake, null, R.drawable.ic_phone, s.keepAwake) { on -> actions.settings { it.copy(keepAwake = on) } }
+        }
+        Group(title = R.string.settings_position) {
+            toggle(R.string.set_gps, R.string.set_gps_detail, R.drawable.ic_place, s.gps) { on -> actions.settings { it.copy(gps = on) } }
             if (s.gps) {
-                Text(stringResource(R.string.set_interval))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(2, 5, 10, 20).forEach { n ->
-                        FilterChip(s.gpsSeconds == n, { actions.settings { it.copy(gpsSeconds = n) } }, { Text(stringResource(R.string.seconds, n)) })
+                row {
+                    Chooser(it, R.string.set_interval, R.drawable.ic_schedule, listOf(2, 5, 10, 20).map { n -> Option(n, stringResource(R.string.seconds, n)) }, s.gpsSeconds) { n ->
+                        actions.settings { it.copy(gpsSeconds = n) }
                     }
                 }
-                Toggle(R.string.set_nmea, R.string.set_nmea_detail, s.nmea) { on -> actions.settings { it.copy(nmea = on) } }
+                toggle(R.string.set_nmea, R.string.set_nmea_detail, R.drawable.ic_antenna, s.nmea) { on -> actions.settings { it.copy(nmea = on) } }
             }
-            Heading(stringResource(R.string.settings_look), Modifier.padding(top = 8.dp))
-            Choices(R.string.set_theme, listOf(false to R.string.theme_system, true to R.string.app_name), s.orange) { v -> actions.settings { it.copy(orange = v) } }
-            Choices(
-                R.string.set_shade,
-                listOf(Shade.AUTO to R.string.shade_auto, Shade.LIGHT to R.string.shade_light, Shade.DARK to R.string.shade_dark),
-                s.shade,
-            ) { v -> actions.settings { it.copy(shade = v) } }
-            Heading(stringResource(R.string.settings_privacy), Modifier.padding(top = 8.dp))
-            Toggle(R.string.set_hide, R.string.set_hide_detail, s.hideContent) { on -> actions.settings { it.copy(hideContent = on) } }
-            val lockContext = LocalContext.current
-            if (remember { biometricAvailable(lockContext) }) {
-                Toggle(R.string.set_lock, R.string.set_lock_detail, s.biometricLock) { on -> actions.settings { it.copy(biometricLock = on) } }
+        }
+        Group(title = R.string.settings_look) {
+            row {
+                Chooser(
+                    it, R.string.set_theme, R.drawable.ic_palette,
+                    listOf(Option(false, stringResource(R.string.theme_system)), Option(true, stringResource(R.string.app_name))), s.orange,
+                ) { v -> actions.settings { it.copy(orange = v) } }
             }
-            Toggle(R.string.set_widget_screen, R.string.set_widget_screen_detail, s.widgetScreen) { on -> actions.settings { it.copy(widgetScreen = on) } }
-            Toggle(R.string.set_map, R.string.set_map_detail, s.mapTiles) { on -> actions.settings { it.copy(mapTiles = on) } }
-            val context = LocalContext.current
-            val version = remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
-            Text("Gotchi Dock $version, GPL-3.0", Modifier.padding(vertical = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            row {
+                Chooser(
+                    it, R.string.set_shade, R.drawable.ic_dark_mode,
+                    listOf(Option(Shade.AUTO, stringResource(R.string.shade_auto)), Option(Shade.LIGHT, stringResource(R.string.shade_light)), Option(Shade.DARK, stringResource(R.string.shade_dark))),
+                    s.shade,
+                ) { v -> actions.settings { it.copy(shade = v) } }
+            }
+        }
+        Group(title = R.string.settings_privacy) {
+            toggle(R.string.set_hide, R.string.set_hide_detail, R.drawable.ic_hidden, s.hideContent) { on -> actions.settings { it.copy(hideContent = on) } }
+            if (canLock) toggle(R.string.set_lock, R.string.set_lock_detail, R.drawable.ic_fingerprint, s.biometricLock) { on -> actions.settings { it.copy(biometricLock = on) } }
+            toggle(R.string.set_widget_screen, R.string.set_widget_screen_detail, R.drawable.ic_widgets, s.widgetScreen) { on -> actions.settings { it.copy(widgetScreen = on) } }
+            toggle(R.string.set_map, R.string.set_map_detail, R.drawable.ic_map, s.mapTiles) { on -> actions.settings { it.copy(mapTiles = on) } }
+        }
+        Text(
+            "Gotchi Dock ${version()}, GPL-3.0", Modifier.fillMaxWidth().padding(vertical = 8.dp), textAlign = TextAlign.Center,
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** A row that holds a choice under its title. */
+@Composable
+private fun <T> Chooser(shapes: ListItemShapes, title: Int, icon: Int, options: List<Option<T>>, chosen: T, change: (T) -> Unit) =
+    SegmentedListItem(shapes, Modifier.fillMaxWidth(), colors = ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.surfaceBright)) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Seal(icon)
+                Text(stringResource(title))
+            }
+            Choice(options, chosen, change = change)
         }
     }
-}
-
-@Composable
-private fun <T> Choices(title: Int, options: List<Pair<T, Int>>, chosen: T, change: (T) -> Unit) = Column {
-    Text(stringResource(title))
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        options.forEach { (value, label) -> FilterChip(value == chosen, { change(value) }, { Text(stringResource(label)) }) }
-    }
-}
-
-@Composable
-private fun Toggle(title: Int, detail: Int?, on: Boolean, change: (Boolean) -> Unit) = Row(
-    Modifier.fillMaxWidth().toggleable(on, role = Role.Switch, onValueChange = change).padding(vertical = 4.dp),
-    horizontalArrangement = Arrangement.spacedBy(16.dp),
-    verticalAlignment = Alignment.CenterVertically,
-) {
-    Column(Modifier.weight(1f)) {
-        Text(stringResource(title), style = MaterialTheme.typography.bodyLarge)
-        if (detail != null) Text(stringResource(detail), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-    Box { Switch(on, null) }
-}

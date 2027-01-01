@@ -1,28 +1,28 @@
 package io.github.gotchidock.ui
 
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -36,14 +36,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.gotchidock.Live
 import io.github.gotchidock.R
 import io.github.gotchidock.Saved
-import io.github.gotchidock.link.Capture
 import io.github.gotchidock.link.RogueAttack
 import io.github.gotchidock.link.RogueTarget
 import kotlinx.coroutines.delay
@@ -83,120 +85,93 @@ fun Rogue(live: Live, saved: Saved, actions: Actions) {
 
     val found = remember(all, query) { all?.filter { it.title().contains(query, ignoreCase = true) } }
 
-    Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-        ScreenTitle(stringResource(R.string.rogue), Modifier.padding(horizontal = 24.dp, vertical = 12.dp))
-        LazyColumn(
-            Modifier.weight(1f),
-            contentPadding = PaddingValues(horizontal = 24.dp, vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            item {
-                Surface(
-                    Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.large,
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                ) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        when {
-                            !online -> Text(
-                                stringResource(if (pi?.plain == true) R.string.rogue_need_plugin else R.string.rogue_offline),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            state == null -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                                Text(stringResource(R.string.rogue_waiting))
-                            }
-                            !state.available -> Text(stringResource(R.string.rogue_unavailable), color = MaterialTheme.colorScheme.error)
-                            else -> {
-                                if (active) {
-                                    Text(
-                                        stringResource(if (state.portal) R.string.rogue_twin_active else R.string.rogue_active, activeTitle),
-                                        style = MaterialTheme.typography.titleMedium,
-                                    )
-                                    if (state.portal) Tag(R.drawable.ic_link, stringResource(R.string.rogue_portal_up), MaterialTheme.colorScheme.primary)
-                                    state.target?.let { TargetInfo(it) }
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        FilledTonalIconButton({
-                                            scope.launch {
-                                                val code = actions.stopRogue()
-                                                error = code
-                                                notice = null
-                                            }
-                                        }) { Glyph(R.drawable.ic_stop, stringResource(R.string.rogue_stop)) }
-                                    }
-                                } else {
-                                    Text(stringResource(R.string.rogue_idle), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    state.target?.let { TargetInfo(it) }
-                                    if (selected != null) {
-                                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            FilterChip(
-                                                encrypted,
-                                                { encrypted = !encrypted },
-                                                { Text(stringResource(R.string.rogue_encrypted)) },
-                                                leadingIcon = { Glyph(R.drawable.ic_lock, null, Modifier.size(18.dp)) },
-                                            )
-                                            if (state.portalAvailable) FilterChip(
-                                                portal,
-                                                { portal = !portal },
-                                                { Text(stringResource(R.string.rogue_portal)) },
-                                                leadingIcon = { Glyph(R.drawable.ic_link, null, Modifier.size(18.dp)) },
-                                            )
-                                        }
-                                    }
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Button({ asking = "start" }, enabled = selected != null) {
-                                            Glyph(R.drawable.ic_play, null, Modifier.size(18.dp))
-                                            Spacer(Modifier.width(8.dp))
-                                            Text(stringResource(R.string.rogue_start))
-                                        }
-                                    }
-                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        FilledTonalIconButton({ asking = "deauth" }, enabled = selected != null) {
-                                            Glyph(R.drawable.ic_deauth, stringResource(R.string.rogue_deauth))
-                                        }
-                                        FilledTonalIconButton({ asking = "assoc" }, enabled = selected != null) {
-                                            Glyph(R.drawable.ic_link, stringResource(R.string.rogue_assoc))
-                                        }
+    Screen(stringResource(R.string.rogue)) { inner ->
+        val padded = Modifier.padding(inner)
+        when {
+            pi?.plain == true -> return@Screen Empty(stringResource(R.string.rogue_need_plugin), padded)
+            !online -> return@Screen Empty(stringResource(R.string.rogue_offline), padded, Mood.ASLEEP)
+            state == null -> return@Screen Empty(stringResource(R.string.rogue_waiting), padded, busy = true)
+            !available -> return@Screen Empty(stringResource(R.string.rogue_unavailable), padded, Mood.LOST)
+        }
+        Box(padded.fillMaxSize(), contentAlignment = Alignment.TopStart) {
+            LazyColumn(
+                Modifier.widthIn(max = 720.dp).fillMaxSize(),
+                contentPadding = PaddingValues(start = EDGE, end = EDGE, top = 8.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+            ) {
+                item {
+                    Column(Modifier.padding(bottom = GAP), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Stage(
+                            if (active) stringResource(if (state.portal) R.string.rogue_twin_active else R.string.rogue_active, activeTitle)
+                            else selected?.title() ?: stringResource(R.string.rogue_idle),
+                            if (active) Mood.COOL else if (selected != null) Mood.LOOKING else Mood.ASLEEP, active, state.portal, state.target,
+                        )
+                        if (active) {
+                            Buttons {
+                                Action(R.string.rogue_stop, R.drawable.ic_stop, weight = Weight.MAIN) {
+                                    scope.launch {
+                                        error = actions.stopRogue()
+                                        notice = null
                                     }
                                 }
-                                error?.let { Text(stringResource(rogueMessage(it)), color = MaterialTheme.colorScheme.error) }
-                                notice?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.primary) }
+                            }
+                        } else {
+                            if (selected != null) {
+                                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    FilterChip(
+                                        encrypted, { encrypted = !encrypted }, { Text(stringResource(R.string.rogue_encrypted)) },
+                                        leadingIcon = { Glyph(if (encrypted) R.drawable.ic_check else R.drawable.ic_lock, null, Modifier.size(18.dp)) },
+                                    )
+                                    if (state.portalAvailable) FilterChip(
+                                        portal, { portal = !portal }, { Text(stringResource(R.string.rogue_portal)) },
+                                        leadingIcon = { Glyph(if (portal) R.drawable.ic_check else R.drawable.ic_public, null, Modifier.size(18.dp)) },
+                                    )
+                                }
+                            }
+                            Buttons { Action(R.string.rogue_start, R.drawable.ic_play, weight = Weight.MAIN, enabled = selected != null) { asking = "start" } }
+                            Buttons {
+                                Action(R.string.rogue_deauth, R.drawable.ic_deauth, enabled = selected != null) { asking = "deauth" }
+                                Action(R.string.rogue_assoc, R.drawable.ic_link, enabled = selected != null) { asking = "assoc" }
                             }
                         }
+                        error?.let { Problem(rogueMessage(it)) }
+                        notice?.let { text -> Group { row { Entry(it, stringResource(text), leading = { Seal(R.drawable.ic_check, tone = Tone.GOOD) }) } } }
                     }
                 }
-            }
-            if (online) {
                 item {
-                    OutlinedTextField(
-                        query, { query = it.take(60) },
-                        Modifier.fillMaxWidth(),
-                        placeholder = { Text(stringResource(R.string.search_captures)) },
-                        leadingIcon = { Glyph(R.drawable.ic_search, null) },
-                        trailingIcon = if (query.isEmpty()) null else {
-                            { IconButton({ query = "" }) { Glyph(R.drawable.ic_close, stringResource(R.string.close_search)) } }
-                        },
-                        singleLine = true,
-                        shape = MaterialTheme.shapes.extraLarge,
-                    )
+                    Column(Modifier.padding(bottom = 8.dp)) {
+                        Heading(stringResource(R.string.rogue_choose))
+                        SearchField(query, stringResource(R.string.search_captures)) { query = it }
+                    }
                 }
                 when {
-                    all == null -> item { Text(stringResource(R.string.loading), color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                    all.isEmpty() -> item { Text(stringResource(R.string.rogue_no_captures), color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                    found.isNullOrEmpty() -> item { Text(stringResource(R.string.search_none), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    all == null -> item { Note(R.string.loading) }
+                    all.isEmpty() -> item { Note(R.string.rogue_no_captures) }
+                    found.isNullOrEmpty() -> item { Note(R.string.search_none) }
                     else -> {
-                        item { Heading(stringResource(R.string.rogue_choose)) }
-                        items(found, key = Capture::id) { capture ->
-                            CaptureChoice(capture, (activeId ?: selectedId) == capture.id, enabled = !active) {
-                                selectedId = capture.id
-                                error = null
-                                notice = null
-                            }
+                        itemsIndexed(found, key = { _, c -> c.id }) { i, capture ->
+                            val chosen = targetId == capture.id
+                            Entry(
+                                segment(i, found.size), capture.title(),
+                                Modifier.semantics {
+                                    role = Role.RadioButton
+                                    this.selected = chosen
+                                },
+                                detail = dateTime(capture.time),
+                                onClick = {
+                                    selectedId = capture.id
+                                    error = null
+                                    notice = null
+                                },
+                                enabled = !active, selected = chosen,
+                                leading = { KindSeal(capture.kind) },
+                                trailing = { RadioButton(chosen, null, enabled = !active) },
+                            )
                         }
                         if (all.size < live.capturesTotal) {
                             item {
                                 LaunchedEffect(all.size) { actions.loadCaptures(true) }
-                                Text(stringResource(R.string.loading), Modifier.padding(16.dp))
+                                Note(R.string.loading)
                             }
                         }
                     }
@@ -247,54 +222,45 @@ fun Rogue(live: Live, saved: Saved, actions: Actions) {
 }
 
 @Composable
-private fun TargetInfo(target: RogueTarget) = FlowRow(
-    horizontalArrangement = Arrangement.spacedBy(8.dp),
-    verticalArrangement = Arrangement.spacedBy(8.dp),
-) {
-    Tag(
-        if (target.visible) R.drawable.ic_check else R.drawable.ic_close,
-        stringResource(if (target.visible) R.string.rogue_target_visible else R.string.rogue_target_absent),
-        if (target.visible) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
-    )
-    if (target.visible) {
-        target.channel?.let { Tag(R.drawable.ic_wifi, stringResource(R.string.channel_value, it)) }
-        target.rssi?.let { Tag(null, stringResource(R.string.rssi_value, it)) }
-        Tag(R.drawable.ic_list, stringResource(R.string.clients_value, target.clients))
-        Tag(
-            if (target.handshake) R.drawable.ic_link else null,
-            stringResource(if (target.handshake) R.string.rogue_handshake_yes else R.string.rogue_handshake_no),
-            if (target.handshake) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-}
+private fun Note(text: Int) = Text(stringResource(text), Modifier.padding(EDGE), color = MaterialTheme.colorScheme.onSurfaceVariant)
 
+/** What the Pi is doing. Red from edge to edge while it transmits, so it cannot be forgotten. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun Tag(@DrawableRes icon: Int?, text: String, tint: Color = MaterialTheme.colorScheme.onSurfaceVariant) = Surface(
-    shape = MaterialTheme.shapes.small,
-    color = MaterialTheme.colorScheme.surfaceContainerHighest,
-) {
-    Row(
-        Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (icon != null) Glyph(icon, null, Modifier.size(16.dp), tint)
-        Text(text, style = MaterialTheme.typography.labelMedium, color = tint)
-    }
-}
-
-@Composable
-private fun CaptureChoice(capture: Capture, chosen: Boolean, enabled: Boolean, choose: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().selectable(chosen, enabled = enabled, role = Role.RadioButton, onClick = choose).padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        RadioButton(chosen, null, Modifier.padding(12.dp), enabled = enabled)
-        Column(Modifier.weight(1f)) {
-            Text(capture.title(), style = MaterialTheme.typography.bodyLarge, maxLines = 1)
-            Text(dateTime(capture.time), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun Stage(title: String, mood: String, active: Boolean, portal: Boolean, target: RogueTarget?) {
+    val colors = MaterialTheme.colorScheme
+    val back by animateColorAsState(if (active) colors.errorContainer else colors.surfaceBright, MaterialTheme.motionScheme.slowEffectsSpec(), label = "stage")
+    val front = if (active) colors.onErrorContainer else colors.onSurface
+    val corner by animateDpAsState(if (active) 48.dp else 24.dp, MaterialTheme.motionScheme.slowSpatialSpec(), label = "corner")
+    Surface(Modifier.fillMaxWidth(), RoundedCornerShape(corner), back, front) {
+        Column(Modifier.padding(24.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
+            Kaomoji(mood, color = if (active) front else colors.primary)
+            Text(title, style = MaterialTheme.typography.titleMediumEmphasized, textAlign = TextAlign.Center)
+            if (portal || target != null) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (active && portal) Mark(R.drawable.ic_public, stringResource(R.string.rogue_portal_up))
+                    if (target != null) {
+                        Mark(
+                            if (target.visible) R.drawable.ic_check else R.drawable.ic_close,
+                            stringResource(if (target.visible) R.string.rogue_target_visible else R.string.rogue_target_absent),
+                        )
+                        if (target.visible) {
+                            target.channel?.let { Mark(R.drawable.ic_antenna, stringResource(R.string.channel_value, it)) }
+                            target.rssi?.let { Mark(R.drawable.ic_wifi, stringResource(R.string.rssi_value, it)) }
+                            Mark(R.drawable.ic_group, stringResource(R.string.clients_value, target.clients))
+                            Mark(R.drawable.ic_key, stringResource(if (target.handshake) R.string.rogue_handshake_yes else R.string.rogue_handshake_no))
+                        }
+                    }
+                }
+            }
         }
     }
+}
+
+@Composable
+private fun Mark(@DrawableRes icon: Int, text: String) = Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+    Glyph(icon, null, Modifier.size(18.dp))
+    Text(text, style = MaterialTheme.typography.labelLarge)
 }
 
 fun rogueMessage(code: String): Int = when (code) {
