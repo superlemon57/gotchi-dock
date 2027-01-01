@@ -232,28 +232,37 @@ private fun Note(text: Int) = Text(stringResource(text), Modifier.padding(EDGE),
 private fun Diagnostics(state: RogueState) = Column(
     Modifier.padding(bottom = GAP), verticalArrangement = Arrangement.spacedBy(GAP),
 ) {
-    Group(title = R.string.twin_clients) {
+    Section(R.string.twin_clients, state.clients.size) {
         if (state.clients.isEmpty()) row { Entry(it, stringResource(R.string.twin_none), leading = { Seal(R.drawable.ic_group) }) }
         else state.clients.forEach { c ->
             row { Entry(it, c.id.take(8), detail = c.rssi?.let { r -> stringResource(R.string.rssi_value, r) }, leading = { Seal(R.drawable.ic_group) }) }
         }
     }
-    Group(title = R.string.twin_leases) {
-        if (state.leases.isEmpty()) row { Entry(it, stringResource(R.string.twin_none), leading = { Seal(R.drawable.ic_place) }) }
+    Section(R.string.twin_leases, state.leases.size) {
+        if (state.leases.isEmpty()) row { Entry(it, stringResource(R.string.twin_none), leading = { Seal(R.drawable.ic_place, tone = Tone.ACCENT) }) }
         else state.leases.forEach { l ->
-            row { Entry(it, l.ip, detail = l.name.ifEmpty { null }, leading = { Seal(R.drawable.ic_place) }) }
+            row { Entry(it, l.ip, detail = l.name.ifEmpty { null }, leading = { Seal(R.drawable.ic_place, tone = Tone.ACCENT) }) }
         }
     }
-    Group(title = R.string.twin_queries) {
+    Section(R.string.twin_queries, state.queries.size) {
         if (state.queries.isEmpty()) row { Entry(it, stringResource(R.string.twin_none), leading = { Seal(R.drawable.ic_public) }) }
         else state.queries.forEach { q -> row { Entry(it, q, leading = { Seal(R.drawable.ic_public) }) } }
     }
-    Group(title = R.string.twin_captured) {
+    Section(R.string.twin_captured, state.captured.size) {
         if (state.captured.isEmpty()) row { Entry(it, stringResource(R.string.twin_none), leading = { Seal(R.drawable.ic_key, tone = Tone.BAD) }) }
         else state.captured.forEach { c ->
             row { Entry(it, c.password, detail = c.user.ifEmpty { null }, leading = { Seal(R.drawable.ic_key, tone = Tone.BAD) }) }
         }
     }
+}
+
+/** A diagnostics block: its heading carries a live count of what the twin has caught. */
+@Composable
+private fun Section(@androidx.annotation.StringRes label: Int, count: Int, build: GroupScope.() -> Unit) = Column(
+    verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+) {
+    Heading(if (count > 0) stringResource(label) + "  ·  " + count else stringResource(label))
+    Group(build = build)
 }
 
 /** What the Pi is doing. Red from edge to edge while it transmits, so it cannot be forgotten. */

@@ -281,7 +281,7 @@ class ScreensTest {
         }
         rule.onNodeWithText("Evil twin TestLab").assertIsDisplayed()
         rule.onNodeWithText("AP, DHCP and DNS up").assertIsDisplayed()
-        rule.onNodeWithText("Associated").assertIsDisplayed()
+        rule.onNodeWithText("Associated", substring = true).assertIsDisplayed()
     }
 
     @Test fun rogueFrench() = show("rogue-fr", "fr") {
