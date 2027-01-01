@@ -50,7 +50,7 @@ The plugin is one file, `gotchidock.py`, and uses only the Python standard libra
 | `pair` | `false` | Accept another phone when one is already paired |
 | `position` | `"0,82"` | Where the pairing code appears on the Pi's screen |
 
-The Rogue AP page needs bettercap's local REST API (`api.rest`) with the credentials in `[bettercap]`, and its Wi-Fi module running. The real evil twin needs `hostapd` and `dnsmasq` on the Pi (the installer offers them); it adds a managed-mode AP interface on the monitor radio's phy, so it shares the one radio and locks recon to the twin's channel. The page hides that option when the tools are absent. The wire protocol is in [docs/PROTOCOL.md](docs/PROTOCOL.md).
+The Rogue AP page needs bettercap's local REST API (`api.rest`) with the credentials in `[bettercap]`, and its Wi-Fi module running. The real evil twin needs `hostapd` and `dnsmasq` on the Pi (the installer offers them); it adds a managed-mode AP interface on the monitor radio's phy and, while it runs, stops recon and takes the monitor interface off the phy so the one radio is the AP's. The page hides that option when the tools are absent. The wire protocol is in [docs/PROTOCOL.md](docs/PROTOCOL.md).
 
 ## Connect
 

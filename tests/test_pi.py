@@ -903,7 +903,7 @@ class EvilTwinTest(unittest.TestCase):
         self.sys = FakeSystem(**kw)
         self.portal = FakePortal()
         twin = g.EvilTwin("wlan0mon", system=self.sys, portal=self.portal,
-                          twin_dir=os.path.join(self.dir, "twin"))
+                          twin_dir=os.path.join(self.dir, "twin"), settle=0)
         self.now = [0.0]
         rogue = g.RogueController(self.captures, FakeBettercap(), clock=lambda: self.now[0], twin=twin)
         return twin, rogue
@@ -919,6 +919,7 @@ class EvilTwinTest(unittest.TestCase):
         self.assertFalse(started["encrypted"])
         flat = self.flat()
         self.assertIn("iw dev wlan0mon interface add gd-ap0 type __ap", flat)
+        self.assertIn("ip link set wlan0mon down", flat)  # give the radio to the AP
         self.assertIn("ip link set gd-ap0 address 00:11:22:33:44:55", flat)
         self.assertIn("ip addr add 10.0.0.1/24 dev gd-ap0", flat)
         self.assertTrue(any(c[0] == "hostapd" for c in self.sys.commands))
@@ -966,6 +967,7 @@ class EvilTwinTest(unittest.TestCase):
         self.assertEqual(proc_count, 2)
         flat = self.flat()
         self.assertIn("iw dev gd-ap0 del", flat)
+        self.assertIn("ip link set wlan0mon up", flat)  # radio handed back to recon
         self.assertTrue(any(c[:4] == ["iptables", "-t", "nat", "-D"] for c in self.sys.commands))
 
     def test_refused_when_tools_missing(self):
