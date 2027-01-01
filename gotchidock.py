@@ -698,6 +698,18 @@ def capture_kind(name, data):
         if not privacy and not rsn and not wpa:
             return "open"
         return "secure"
+    # A handshake capture often carries no beacon at all. Fall back to the file
+    # name, which pwnagotchi writes as ESSID_BSSID, and to the handshake itself:
+    # an EAPOL frame only exists on an encrypted network.
+    base = os.path.splitext(name)[0]
+    match = re.search(r"_([0-9a-fA-F]{12})$", base)
+    ssid = base[:match.start()] if match else base
+    if match and not ssid:
+        return "hidden"
+    if ssid and _HOTSPOT.search(ssid):
+        return "hotspot"
+    if b"\xaa\xaa\x03\x00\x00\x00\x88\x8e" in data:
+        return "secure"
     return None
 
 

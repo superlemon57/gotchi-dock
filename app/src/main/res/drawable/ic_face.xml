@@ -1,11 +1,14 @@
 <!-- The app's kaomoji face (•̀ᗝ•́), without the anger mark, for the home tab.
-     Drawn in the launcher's 1080 grid and tinted by the Icon that shows it. -->
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="1080" android:viewportHeight="1080">
-    <path android:strokeColor="#FF000000" android:strokeWidth="60" android:pathData="M326 446 Q240 600 326 754" />
-    <path android:strokeColor="#FF000000" android:strokeWidth="60" android:pathData="M754 446 Q840 600 754 754" />
-    <path android:strokeColor="#FF000000" android:strokeWidth="56" android:pathData="M356 478 L440 530" />
-    <path android:strokeColor="#FF000000" android:strokeWidth="56" android:pathData="M724 478 L640 530" />
-    <path android:fillColor="#FF000000" android:pathData="M350,602a44,44 0 1,0 88,0a44,44 0 1,0 -88,0z" />
-    <path android:fillColor="#FF000000" android:pathData="M642,602a44,44 0 1,0 88,0a44,44 0 1,0 -88,0z" />
-    <path android:strokeColor="#FF000000" android:strokeWidth="50" android:pathData="M478 702 L478 628 C478 593.758 505.758 566 540 566 C574.242 566 602 593.758 602 628 L602 702 Z" />
+     Drawn in the launcher's 1080 grid, then centred in a tight square so the tab
+     icon fills its box like the other Material icons. Tinted by the Icon. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="640" android:viewportHeight="640">
+    <group android:translateX="-220" android:translateY="-280">
+        <path android:strokeColor="#FF000000" android:strokeWidth="60" android:pathData="M326 446 Q240 600 326 754" />
+        <path android:strokeColor="#FF000000" android:strokeWidth="60" android:pathData="M754 446 Q840 600 754 754" />
+        <path android:strokeColor="#FF000000" android:strokeWidth="56" android:pathData="M356 478 L440 530" />
+        <path android:strokeColor="#FF000000" android:strokeWidth="56" android:pathData="M724 478 L640 530" />
+        <path android:fillColor="#FF000000" android:pathData="M350,602a44,44 0 1,0 88,0a44,44 0 1,0 -88,0z" />
+        <path android:fillColor="#FF000000" android:pathData="M642,602a44,44 0 1,0 88,0a44,44 0 1,0 -88,0z" />
+        <path android:strokeColor="#FF000000" android:strokeWidth="50" android:pathData="M478 702 L478 628 C478 593.758 505.758 566 540 566 C574.242 566 602 593.758 602 628 L602 702 Z" />
+    </group>
 </vector>

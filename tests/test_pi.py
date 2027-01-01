@@ -821,6 +821,16 @@ class Kinds(unittest.TestCase):
         for kind in ("hotspot", "open", "secure", "enterprise", "hidden"):
             self.assertIn(kind, g.CAPTURE_KINDS)
 
+    def test_capture_kind_falls_back_to_the_name(self):
+        # Handshake files often carry no beacon; the name and an EAPOL frame still tell a lot.
+        eapol = b"\xaa\xaa\x03\x00\x00\x00\x88\x8e" + b"\x01\x03\x00\x5f"
+        self.assertEqual(g.capture_kind("Home_001122334455.pcap", eapol), "secure")
+        self.assertEqual(g.capture_kind("iPhone de Lemon_001122334455.pcap", eapol), "hotspot")
+        self.assertEqual(g.capture_kind("_001122334455.pcap", eapol), "hidden")
+        self.assertIsNone(g.capture_kind("Plain_001122334455.pcap", b"no handshake here"))
+        # A real beacon still wins over the name.
+        self.assertEqual(g.capture_kind("iPhone_001122334455.pcap", beacon_pcapng(ssid=b"FreeWifi")), "open")
+
     def test_describe_caches_the_kind(self):
         folder = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, folder)

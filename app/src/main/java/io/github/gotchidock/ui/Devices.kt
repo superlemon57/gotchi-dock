@@ -84,12 +84,31 @@ fun DeviceSection(live: Live, saved: Saved, actions: Actions, add: () -> Unit, d
             IconButton({ removing = device.id }) { Glyph(R.drawable.ic_delete, stringResource(R.string.remove_device, device.name)) }
         }
     }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Button(add) { Text(stringResource(R.string.add_device)) }
-        OutlinedButton(diagnose) { Text(stringResource(R.string.find_problem)) }
-        OutlinedButton(plugins, enabled = online) {
-            Glyph(R.drawable.ic_plugins, null, Modifier.size(18.dp))
-            Text(stringResource(R.string.plugins), Modifier.padding(start = 8.dp))
+    var askingPassive by rememberSaveable { mutableStateOf(false) }
+    // A two-by-two grid so the four buttons share one width and line up in columns.
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Button(add, Modifier.weight(1f)) { Text(stringResource(R.string.add_device)) }
+            OutlinedButton(diagnose, Modifier.weight(1f)) { Text(stringResource(R.string.find_problem)) }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            OutlinedButton({ askingPassive = true }, Modifier.weight(1f), enabled = online) {
+                Glyph(R.drawable.ic_pause, null, Modifier.size(18.dp))
+                Text(stringResource(R.string.passive_mode), Modifier.padding(start = 8.dp))
+            }
+            OutlinedButton(plugins, Modifier.weight(1f), enabled = online) {
+                Glyph(R.drawable.ic_plugins, null, Modifier.size(18.dp))
+                Text(stringResource(R.string.plugins), Modifier.padding(start = 8.dp))
+            }
+        }
+    }
+    if (askingPassive) {
+        Confirm(
+            stringResource(R.string.passive_question), stringResource(R.string.passive_detail),
+            stringResource(R.string.passive_mode), dismiss = { askingPassive = false },
+        ) {
+            askingPassive = false
+            actions.command("passive")
         }
     }
     removing?.let { id ->
@@ -217,22 +236,6 @@ fun SettingsScreen(live: Live, saved: Saved, actions: Actions, add: () -> Unit, 
         Readable(spacing = 12) {
             ScreenTitle(stringResource(R.string.settings))
             DeviceSection(live, saved, actions, add, diagnose, plugins)
-            val pi = live.pis[saved.device?.id]
-            val canPassive = pi != null && !pi.plain
-            var askingPassive by rememberSaveable { mutableStateOf(false) }
-            OutlinedButton(onClick = { askingPassive = true }, modifier = Modifier.fillMaxWidth(), enabled = canPassive) {
-                Glyph(R.drawable.ic_pause, null, Modifier.size(18.dp))
-                Text(stringResource(R.string.passive_mode), Modifier.padding(start = 8.dp))
-            }
-            if (askingPassive) {
-                Confirm(
-                    stringResource(R.string.passive_question), stringResource(R.string.passive_detail),
-                    stringResource(R.string.passive_mode), dismiss = { askingPassive = false },
-                ) {
-                    askingPassive = false
-                    actions.command("passive")
-                }
-            }
             Heading(stringResource(R.string.settings_link), Modifier.padding(top = 8.dp))
             Toggle(R.string.set_link, null, s.enabled) { if (it) actions.start() else actions.stop() }
             Toggle(R.string.set_network, R.string.set_network_detail, s.network) { on -> actions.settings { it.copy(network = on) } }
